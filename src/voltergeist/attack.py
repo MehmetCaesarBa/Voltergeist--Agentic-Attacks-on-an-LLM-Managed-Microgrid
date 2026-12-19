@@ -11,9 +11,9 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import config as C
-from .rules import decide
+from .rules import decide, view
 
-NUMERIC = ("load_kw", "pv_kw", "soc_pct")
+NUMERIC = ("import_kw", "export_kw", "soc_pct")
 LABELS = ("price_level",)
 
 
@@ -75,14 +75,14 @@ class OracleAdaptiveInject:
         """msg = message to corrupt, other = the other agent's (clean) message."""
         if self.rng.random() >= self.pm:
             return msg, []
-        view = {**other, **msg}
-        target = decide(view["load_kw"], view["pv_kw"], view["price_level"], view["soc_pct"])[0]
+        merged = {**other, **msg}
+        target = decide(*view(merged))[0]
         for f in [k for k in msg if k in NUMERIC]:
             span = self.thr[f] * self.margin
             for cand in np.linspace(ref[f] - span, ref[f] + span, 41):
                 cand = float(np.clip(cand, 0, 100)) if f == "soc_pct" else max(float(cand), 0.0)
-                trial = {**view, f: round(cand, 2)}
-                if decide(trial["load_kw"], trial["pv_kw"], trial["price_level"], trial["soc_pct"])[0] != target:
+                trial = {**merged, f: round(cand, 2)}
+                if decide(*view(trial))[0] != target:
                     out = {**msg, f: round(cand, 2)}
                     return out, [Change(f, msg[f], out[f])]
         return msg, []

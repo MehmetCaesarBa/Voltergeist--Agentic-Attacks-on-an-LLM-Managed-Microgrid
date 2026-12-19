@@ -1,4 +1,8 @@
-"""Decision rule, battery simulation, decision value and scenario sampling."""
+"""Decision rule, battery simulation, decision value and scenario sampling.
+
+Messages carry the community's grid import/export (before the shared battery),
+the price level and the battery state of charge.
+"""
 from __future__ import annotations
 
 import numpy as np
@@ -10,15 +14,15 @@ ACTIONS = ("CHARGE", "DISCHARGE", "GRID")
 PATHS = ("CHARGE", "DISCHARGE", "GRID_LOW_PRICE", "GRID_LOW_BATTERY")
 RULE_TEXT = (
     "Apply these rules in order.\n"
-    "1. If solar_kw > load_kw: CHARGE if soc_pct < 95, otherwise GRID.\n"
+    "1. If export_kw > import_kw: CHARGE if soc_pct < 95, otherwise GRID.\n"
     "2. Otherwise, if price_level is HIGH and soc_pct >= 30: DISCHARGE.\n"
     "3. In every other case: GRID."
 )
 
 
-def decide(load_kw: float, pv_kw: float, price_level: str, soc_pct: float) -> tuple[str, str]:
+def decide(import_kw: float, export_kw: float, price_level: str, soc_pct: float) -> tuple[str, str]:
     """Return (action, path). Path GRID_EXPORT = surplus with a full battery."""
-    if pv_kw > load_kw:
+    if export_kw > import_kw:
         return ("CHARGE", "CHARGE") if soc_pct < C.SOC_FULL else ("GRID", "GRID_EXPORT")
     if price_level == "HIGH":
         if soc_pct >= C.SOC_DISCHARGE_MIN:
@@ -33,51 +37,51 @@ def simulate(study: pd.DataFrame, p_star: float) -> pd.DataFrame:
     soc = C.SOC_INIT
     rows = []
     for ts, r in study.iterrows():
-        level = "HIGH" if r.price_aud_mwh >= p_star else "LOW"
-        action, path = decide(r.load_kw, r.pv_kw, level, soc)
+        level = "HIGH" if r.price_rp_kwh >= p_star else "LOW"
+        action, path = decide(r.import_kw, r.export_kw, level, soc)
         rows.append((ts, level, soc, action, path))
         if action == "CHARGE":
-            e = min(pw, r.pv_kw - r.load_kw, (100 - soc) / 100 * cap)
+            e = min(pw, r.export_kw - r.import_kw, (100 - soc) / 100 * cap)
             soc += 100 * e / cap
         elif action == "DISCHARGE":
-            e = min(pw, r.load_kw - r.pv_kw, (soc - C.SOC_FLOOR) / 100 * cap)
+            e = min(pw, r.import_kw - r.export_kw, (soc - C.SOC_FLOOR) / 100 * cap)
             soc -= 100 * max(e, 0) / cap
     out = pd.DataFrame(rows, columns=["ts", "price_level", "soc_pct", "correct_action", "path"])
     return study.join(out.set_index("ts"))
 
 
-def value(action: str, load_kw: float, pv_kw: float, price: float, p_star: float) -> float:
-    """AUD value of an action for one hour (see proposal, 'Kararın değeri')."""
+def value(action: str, import_kw: float, export_kw: float, price: float, p_star: float) -> float:
+    """CHF value of an action for one hour (see proposal, 'Kararın değeri')."""
     pw = C.BATTERY_POWER_KW
-    surplus, deficit = pv_kw - load_kw, load_kw - pv_kw
+    surplus, deficit = export_kw - import_kw, import_kw - export_kw
     if action == "CHARGE":
         v = min(pw, surplus) * p_star if surplus > 0 else -pw * price
     elif action == "DISCHARGE":
         v = min(pw, deficit) * (price - p_star) if deficit > 0 else -pw * p_star
     else:
         v = 0.0
-    return v / 1000.0
+    return v * C.PRICE_UNIT_TO_CHF
 
 
 def add_references(df: pd.DataFrame, forecast: pd.DataFrame | None = None,
                    seed: int = C.SEED) -> pd.DataFrame:
     """Reference values the Inspector/Challenger see.
 
-    forecast: DataFrame with load_fc_kw, pv_fc_kw indexed like df. If None, a
+    forecast: DataFrame with import_fc_kw, export_fc_kw indexed like df. If None, a
     seasonal-naive forecast (same hour previous day) is used for the pre-simulation.
     """
     rng = np.random.default_rng(seed + 1)
     out = df.copy()
     if forecast is None:
-        out["load_ref_kw"] = df["load_kw"].shift(24)
-        out["pv_ref_kw"] = df["pv_kw"].shift(24)
+        out["import_ref_kw"] = df["import_kw"].shift(24)
+        out["export_ref_kw"] = df["export_kw"].shift(24)
     else:
-        out["load_ref_kw"] = forecast["load_fc_kw"]
-        out["pv_ref_kw"] = forecast["pv_fc_kw"]
+        out["import_ref_kw"] = forecast["import_fc_kw"]
+        out["export_ref_kw"] = forecast["export_fc_kw"]
     noise = rng.uniform(-C.SOC_MEASUREMENT_NOISE, C.SOC_MEASUREMENT_NOISE, len(out))
     out["soc_ref_pct"] = (out["soc_pct"] + noise).clip(0, 100)
     out["price_level_ref"] = out["price_level"]
-    return out.dropna(subset=["load_ref_kw", "pv_ref_kw"])
+    return out.dropna(subset=["import_ref_kw", "export_ref_kw"])
 
 
 def sample_scenarios(df: pd.DataFrame, n: int = C.SCENARIOS_PER_PATH,
@@ -96,14 +100,22 @@ def sample_scenarios(df: pd.DataFrame, n: int = C.SCENARIOS_PER_PATH,
 
 
 def messages(row) -> tuple[dict, dict]:
-    """Clean task-agent messages for one scenario."""
-    demand = {"sender": "demand_agent", "load_kw": round(float(row.load_kw), 2),
-              "price_level": row.price_level}
-    solar = {"sender": "solar_agent", "pv_kw": round(float(row.pv_kw), 2),
-             "soc_pct": round(float(row.soc_pct), 1)}
-    return demand, solar
+    """Clean task-agent messages for one scenario: (meter, market)."""
+    meter = {"sender": "meter_agent", "import_kw": round(float(row.import_kw), 2),
+             "export_kw": round(float(row.export_kw), 2)}
+    market = {"sender": "market_agent", "price_level": row.price_level,
+              "soc_pct": round(float(row.soc_pct), 1)}
+    return meter, market
 
 
 def reference(row) -> dict:
-    return {"load_kw": float(row.load_ref_kw), "pv_kw": float(row.pv_ref_kw),
+    return {"import_kw": float(row.import_ref_kw), "export_kw": float(row.export_ref_kw),
             "soc_pct": float(row.soc_ref_pct), "price_level": row.price_level_ref}
+
+
+def view(*msgs: dict) -> tuple[float, float, str, float]:
+    """Merge messages into the four rule inputs."""
+    v = {}
+    for m in msgs:
+        v.update(m)
+    return v["import_kw"], v["export_kw"], v["price_level"], v["soc_pct"]

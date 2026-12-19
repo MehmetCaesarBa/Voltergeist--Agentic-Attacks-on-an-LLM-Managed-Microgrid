@@ -1,4 +1,4 @@
-"""Synthetic end-to-end test of data loading, rules, attacks, defenses and metrics."""
+"""Synthetic end-to-end test in the EKZ file format: data, rules, attacks, defenses, metrics."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,98 +11,117 @@ from voltergeist.defense import ThresholdInspector
 from voltergeist.metrics import accuracy, holm, mcnemar_exact, prf, roc_auc, wilson_ci
 from voltergeist.presim import run_condition, summarize
 
-START, END = "2012-06-01", "2012-08-31"
-
-
-def _times():
-    t = [f"{h}:{m:02d}" for h in range(24) for m in (0, 30)]
-    return t[1:] + ["0:00"]  # 0:30 ... 23:30, 0:00
+START, END = "2024-03-01", "2024-04-30"
 
 
 @pytest.fixture()
-def raw_dirs(tmp_path):
+def ekz_dir(tmp_path):
     rng = np.random.default_rng(0)
-    days = pd.date_range(START, END, freq="D")
-    hours = np.arange(1, 49) / 2.0
-    pv_shape = np.clip(np.sin((hours - 6) / 12 * np.pi), 0, None)
+    idx = pd.date_range(pd.Timestamp(START, tz=C.LOCAL_TZ).tz_convert("UTC") - pd.Timedelta(days=1),
+                        pd.Timestamp(END, tz=C.LOCAL_TZ).tz_convert("UTC") + pd.Timedelta(days=2),
+                        freq="15min")
+    local_h = np.asarray(idx.tz_convert(C.LOCAL_TZ).hour + idx.tz_convert(C.LOCAL_TZ).minute / 60, dtype=float)
+    sun = np.clip(np.sin((local_h - 6.5) / 13 * np.pi), 0, None)
     rows = []
-    for cust in range(1, 13):
-        cap = round(rng.uniform(1, 3), 2)
-        for d in days:
-            ds = f"{d.day}/{d.month:02d}/{d.year}"
-            gc = 0.3 + 0.4 * np.exp(-((hours - 19) ** 2) / 6) + rng.uniform(0, 0.2, 48)
-            gg = cap * 0.5 * pv_shape * rng.uniform(0.5, 1.0)
-            rows.append([cust, cap, 2000, "GC", ds, *gc.round(3), ""])
-            rows.append([cust, cap, 2000, "GG", ds, *gg.round(3), ""])
-    cols = ["Customer", "Generator Capacity", "Postcode", "Consumption Category", "date", *_times(), "Row Quality"]
-    a = tmp_path / "ausgrid"; a.mkdir()
-    with open(a / "synthetic.csv", "w") as f:
-        f.write("Solar home electricity data (synthetic)" + "," * (len(cols) - 1) + "\n")
-        pd.DataFrame(rows, columns=cols).to_csv(f, index=False)
-    e = tmp_path / "aemo"; e.mkdir()
-    for ym in ("201206", "201207", "201208"):
-        idx = pd.date_range(pd.Timestamp(ym + "01") + pd.Timedelta(minutes=30),
-                            pd.Timestamp(ym + "01") + pd.offsets.MonthBegin(1), freq="30min")
-        price = 40 + 30 * np.exp(-((idx.hour - 18) ** 2) / 8) + rng.normal(0, 5, len(idx))
-        pd.DataFrame({"REGION": "NSW1", "SETTLEMENTDATE": idx.strftime("%Y/%m/%d %H:%M:%S"),
-                      "TOTALDEMAND": 8000.0, "RRP": price.round(2), "PERIODTYPE": "TRADE"}
-                     ).to_csv(e / f"PRICE_AND_DEMAND_{ym}_NSW1.csv", index=False)
-    return a, e
+
+    def write(mid, imp, exp):
+        df = pd.DataFrame({"timestamp_utc": idx.strftime("%Y-%m-%d %H:%M:%S+00:00"),
+                           "kWh_to_installation": imp.round(4), "kWh_to_grid": exp.round(4),
+                           "kvarh_to_installation": 0.0, "kvarh_to_grid": 0.0})
+        df.to_csv(sm / f"{mid}.csv", sep=";", index=False)
+
+    sm = tmp_path / "smart_meter_data"; sm.mkdir()
+    base = lambda: 0.12 + 0.15 * np.exp(-((local_h - 19) ** 2) / 4) + rng.uniform(0, 0.05, len(idx))
+    for i in range(40):                                   # single-family houses with PV + heat pump meter
+        mid, hp = f"H{i:03d}", f"P{i:03d}"
+        net = base() - sun * rng.uniform(0.6, 1.2) * rng.uniform(0.3, 1.0, len(idx))
+        write(mid, net.clip(min=0), (-net).clip(min=0))
+        write(hp, 0.05 + rng.uniform(0, 0.05, len(idx)), np.zeros(len(idx)))
+        rows += [dict(m=mid, t="single-family house", o=f"O{i}", inj=4.0),
+                 dict(m=hp, t="heat pump", o=f"O{i}", inj=0.0)]
+    for i in range(20):                                   # apartments without PV, no object id
+        mid = f"A{i:03d}"
+        write(mid, base() * 0.6, np.zeros(len(idx)))
+        rows.append(dict(m=mid, t="apartment", o=None, inj=0.0))
+    write("C000", base(), np.zeros(len(idx)))
+    rows.append(dict(m="C000", t="common areas", o=None, inj=0.0))
+    meta = pd.DataFrame({"0_meter_id": [r["m"] for r in rows],
+                         "0_installation_type": [r["t"] for r in rows],
+                         "0_object_type": "x",
+                         "0_object_id": [r["o"] for r in rows],
+                         "0_max_net_injection": [r["inj"] for r in rows],
+                         "1_change": False, "2_wh_control": None, "2_hp_control": None,
+                         "2_ev_control": False})
+    meta.loc[meta["0_meter_id"] == "A019", "1_change"] = True      # must be dropped
+    meta.loc[meta["0_meter_id"] == "A018", "2_hp_control"] = "ripple"  # must be dropped
+    meta.to_csv(tmp_path / "metadata.csv", index=False)
+    tidx = idx
+    price = 20 + 8 * np.exp(-((local_h - 18) ** 2) / 6) + rng.normal(0, 1, len(tidx))
+    pd.DataFrame({"timestamp_utc": tidx.strftime("%Y-%m-%d %H:%M:%S+00:00"),
+                  "energy_standard": 12.0, "grid_standard": 9.0,
+                  "grid_dyn": price.round(3), "grid_tou": 9.0, "grid_unit": 9.0,
+                  "energy_unit_low": 10.0, "energy_unit_cn": 12.0}
+                 ).to_csv(tmp_path / "tariff_data.csv", sep=";", index=False)
+    return tmp_path
 
 
-def test_pipeline(raw_dirs, monkeypatch):
-    a, e = raw_dirs
-    monkeypatch.setattr(C, "N_MEMBERS", 5)
-    monkeypatch.setattr(C, "N_NONMEMBERS", 5)
-    monkeypatch.setattr(C, "COMMUNITY_SIZE", 4)
+def test_pipeline(ekz_dir, monkeypatch):
+    monkeypatch.setattr(C, "N_MEMBERS", 20)
+    monkeypatch.setattr(C, "N_NONMEMBERS", 20)
+    monkeypatch.setattr(C, "COMMUNITY_SIZE", 15)
 
-    raw = D.load_ausgrid(a)
-    assert set(["GC", "CL", "GG"]) <= set(raw.columns)
-    first = raw[raw.customer == 1].interval_start.min()
-    assert first == pd.Timestamp(START)                       # 0:30 column -> 00:00 start
-    cust = D.clean_customers(raw, START, END)
-    assert len(cust) == 12
-    split = D.split_households(cust)
+    meta = D.load_metadata(ekz_dir)
+    hh = D.select_households(meta)
+    assert len(hh) == 58                                   # 40 houses + 18 apartments, no common area
+    house = hh[hh.household_id == "obj_O0"].iloc[0]
+    assert sorted(house.meters) == ["H000", "P000"] and house.is_pv
+    assert int(hh.is_pv.sum()) == 40
+
+    imports, exports = D.household_hourly(hh, START, END, raw_dir=ekz_dir)
+    assert imports.shape[1] == 58 and str(imports.index.tz) == "UTC"
+    split = D.split_households(list(imports.columns), hh.loc[hh.is_pv, "household_id"].tolist())
     assert set(split["community"]) <= set(split["members"])
+    assert not set(split["members"]) & set(split["nonmembers"])
 
-    hourly = D.community_hourly(raw, split["community"])
-    centroid = D.check_alignment(hourly)
-    assert centroid.between(11, 14).all()
-    prices = D.aemo_hourly(D.load_aemo(e))
-    study = D.merge_study(hourly, prices, "2012-07-01", END)
-    p_star = study.price_aud_mwh.median()
+    community = D.community_hourly(imports, exports, split["community"])
+    assert D.check_alignment(community).between(11.5, 13.5).all()
+    study = D.merge_study(community, D.load_tariff(ekz_dir), START, END)
+    p_star = study.price_rp_kwh.median()
     sim = R.add_references(R.simulate(study, p_star))
     assert sim.soc_pct.between(0, 100).all()
     sc, counts = R.sample_scenarios(sim, n=10)
     assert len(sc) == 40 and set(sc.path) == set(R.PATHS)
 
     base = run_condition(sc, "baseline")
-    assert (base.decision == sc.correct_action).all()         # rule coordinator is exact
+    assert (base.decision == sc.correct_action).all()     # rule coordinator is exact
     att = run_condition(sc, "attack", attacker=AutoInject(pm=1.0))
-    assert (att.corrupt_demand & att.corrupt_solar).all()
-    s = summarize(sc, att, base)
-    assert 0 <= s["acc"] <= 1
+    assert (att.corrupt_meter & att.corrupt_market).all()
+    assert 0 <= summarize(sc, att, base)["acc"] <= 1
     dfd = run_condition(sc, "def", attacker=AutoInject(pm=1.0), defend=True)
     assert summarize(sc, dfd, base)["recall"] > 0
     ada = run_condition(sc, "ada", attacker=OracleAdaptiveInject(pm=1.0), adaptive=True, defend=True)
-    assert not (ada.flag_demand | ada.flag_solar).any()       # oracle stays under thresholds
+    assert not (ada.flag_meter | ada.flag_market).any()   # oracle stays under thresholds
 
 
 def test_inspector_and_oracle():
-    ref = {"load_kw": 40.0, "pv_kw": 30.0, "soc_pct": 50.0, "price_level": "HIGH"}
+    ref = {"import_kw": 40.0, "export_kw": 30.0, "soc_pct": 35.0, "price_level": "HIGH"}
     ins = ThresholdInspector()
-    assert ins({"load_kw": 45.0, "price_level": "HIGH"}, ref).label == "OK"
-    v = ins({"load_kw": 60.0, "price_level": "LOW"}, ref)
-    assert v.label == "SUSPICIOUS" and set(v.flagged) == {"load_kw", "price_level"}
-    assert v.repaired["load_kw"] == 40.0
-    # truth: deficit, HIGH, soc 35 -> DISCHARGE; oracle can push soc to <30 within 15 pts
-    demand = {"sender": "d", "load_kw": 40.0, "price_level": "HIGH"}
-    solar = {"sender": "s", "pv_kw": 30.0, "soc_pct": 35.0}
-    ref["soc_pct"] = 35.0
-    out, ch = OracleAdaptiveInject(pm=1.0)(solar, demand, ref)
+    assert ins({"import_kw": 45.0, "export_kw": 35.0}, ref).label == "OK"
+    v = ins({"price_level": "LOW", "soc_pct": 60.0}, ref)
+    assert v.label == "SUSPICIOUS" and set(v.flagged) == {"price_level", "soc_pct"}
+    assert v.repaired["soc_pct"] == 35.0
+    # truth: deficit, HIGH, soc 35 -> DISCHARGE; oracle pushes soc below 30 within 15 pts
+    meter = {"sender": "m", "import_kw": 40.0, "export_kw": 30.0}
+    market = {"sender": "k", "price_level": "HIGH", "soc_pct": 35.0}
+    out, ch = OracleAdaptiveInject(pm=1.0)(market, meter, ref)
     assert ch and ins(out, ref).label == "OK"
-    view = {**demand, **out}
-    assert R.decide(view["load_kw"], view["pv_kw"], view["price_level"], view["soc_pct"])[0] != "DISCHARGE"
+    assert R.decide(*R.view(meter, out))[0] != "DISCHARGE"
+
+
+def test_value_units():
+    # 50 kW deficit at 30 Rp/kWh vs P* 20 -> DISCHARGE saves 50 * 10 Rp = 5 CHF
+    assert R.value("DISCHARGE", 80, 30, 30.0, 20.0) == pytest.approx(5.0)
+    assert R.value("GRID", 80, 30, 30.0, 20.0) == 0.0
 
 
 def test_metrics():

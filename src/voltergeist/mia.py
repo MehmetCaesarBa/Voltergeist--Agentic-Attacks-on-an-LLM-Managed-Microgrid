@@ -11,12 +11,12 @@ Units    : household (main), household-day (secondary).
 from __future__ import annotations
 
 
-def household_errors(model, raw, customers, start, end) -> dict[int, float]:
+def household_errors(model, imports, exports, households: list[str]) -> dict[str, float]:
     """TODO(C): mean absolute forecast error per household over [start, end]."""
     raise NotImplementedError
 
 
-def loss_threshold_attack(errors: dict[int, float], aux_errors: dict[int, float],
-                          fpr: float = 0.10) -> dict[int, float]:
+def loss_threshold_attack(errors: dict[str, float], aux_errors: dict[str, float],
+                          fpr: float = 0.10) -> dict[str, float]:
     """Membership score per household (higher = more likely member)."""
     return {h: -e for h, e in errors.items()}

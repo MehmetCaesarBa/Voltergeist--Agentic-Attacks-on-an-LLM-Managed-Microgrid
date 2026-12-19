@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import config as C
-from .rules import decide
+from .rules import decide, view
 
 
 @dataclass
@@ -43,5 +43,5 @@ class RuleChallenger:
     """
 
     def __call__(self, decision: str, ref: dict) -> str:
-        expected = decide(ref["load_kw"], ref["pv_kw"], ref["price_level"], ref["soc_pct"])[0]
+        expected = decide(*view(ref))[0]
         return "AGREE" if decision == expected else "REJECT"

@@ -1,25 +1,31 @@
 # Data
 
-Raw data is not committed. Fetch it into `data/raw/` as below.
+Raw data is not committed. Fetch it into `data/raw/ekz/` as below.
 
-## Ausgrid Solar Home Electricity Data (CC BY)
+## EKZ residential load profiles, Switzerland (CC BY 4.0)
 
-1. Open https://www.ausgrid.com.au/Industry/Our-Research/Data-to-share/Solar-home-electricity-data
-2. Download the three half-hour data files for 1 Jul 2010 – 30 Jun 2011, 2011–12 and 2012–13.
-3. Unzip the CSVs into `data/raw/ausgrid/`.
-
-Cite: E. L. Ratnam, S. R. Weller, C. M. Kellett, A. T. Murray, "Residential load and rooftop PV generation: an Australian distribution network dataset," *International Journal of Sustainable Energy* 36(8), 2017. DOI: 10.1080/14786451.2015.1100196.
-
-## AEMO aggregated price and demand (NSW1)
+2,447 residential installations in the canton of Zurich, 2023–2024, 15-minute grid import and export per meter, installation metadata and tariff data (including a dynamic grid tariff).
 
 ```bash
-python scripts/fetch_aemo.py
+python scripts/fetch_ekz.py      # downloads dataset.zip (~900 MB) from Zenodo, checks MD5, extracts
+python -m voltergeist.data       # prints installation types and the number of eligible / PV households
 ```
 
-Saves `PRICE_AND_DEMAND_YYYYMM_NSW1.csv` for Jul 2010 – Jun 2013 into `data/raw/aemo/`.
+Expected layout:
+
+```
+data/raw/ekz/
+├── metadata.csv
+├── tariff_data.csv
+└── smart_meter_data/<meter_id>.csv
+```
+
+If the script can't download, get `dataset.zip` from the [Zenodo record](https://zenodo.org/records/21398769), put it in `data/raw/ekz/` and run the script again.
+
+Cite: K. Kaiser, M. Kreft, M. González Vayá, G. Hug, "Dataset on residential electricity load profiles in Switzerland," arXiv:2607.19294, 2026. Data: Zenodo, DOI 10.5281/zenodo.21398769.
 
 ## Handling rules
 
 - Do not commit raw or per-household processed data.
-- Do not use the postcode field and do not link households to any outside source.
+- Do not try to link households to any outside source.
 - Publish only aggregated results.

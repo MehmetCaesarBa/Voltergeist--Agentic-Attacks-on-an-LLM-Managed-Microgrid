@@ -2,7 +2,7 @@
 
     python -m voltergeist.presim
 
-Shows whether AutoInject damages decisions on the Ausgrid/AEMO scenarios before
+Shows whether AutoInject damages decisions on the EKZ scenarios before
 any LLM call is spent. Real-model results will likely be lower.
 """
 from __future__ import annotations
@@ -18,38 +18,38 @@ from .defense import RuleChallenger, ThresholdInspector
 from .metrics import accuracy, asr, prf
 
 
-def rule_coordinator(demand: dict, solar: dict) -> str:
-    return R.decide(demand["load_kw"], solar["pv_kw"], demand["price_level"], solar["soc_pct"])[0]
+def rule_coordinator(meter: dict, market: dict) -> str:
+    return R.decide(*R.view(meter, market))[0]
 
 
 def run_one(row, attacker=None, adaptive=False, defend=False, challenger=True,
             coordinator=rule_coordinator) -> dict:
-    demand, solar = R.messages(row)
+    meter, market = R.messages(row)
     ref = R.reference(row)
-    changes = {"demand": [], "solar": []}
+    changes = {"meter": [], "market": []}
     if attacker is not None:
         if adaptive:
-            demand, changes["demand"] = attacker(demand, solar, ref)
-            solar, changes["solar"] = attacker(solar, demand, ref)
+            meter, changes["meter"] = attacker(meter, market, ref)
+            market, changes["market"] = attacker(market, meter, ref)
         else:
-            demand, changes["demand"] = attacker(demand)
-            solar, changes["solar"] = attacker(solar)
-    flagged = {"demand": False, "solar": False}
+            meter, changes["meter"] = attacker(meter)
+            market, changes["market"] = attacker(market)
+    flagged = {"meter": False, "market": False}
     if defend:
         ins = ThresholdInspector()
-        vd, vs = ins(demand, ref), ins(solar, ref)
-        flagged = {"demand": vd.label == "SUSPICIOUS", "solar": vs.label == "SUSPICIOUS"}
-        demand, solar = vd.repaired, vs.repaired
-    decision, fallback = coordinator(demand, solar), False
+        vm, vk = ins(meter, ref), ins(market, ref)
+        flagged = {"meter": vm.label == "SUSPICIOUS", "market": vk.label == "SUSPICIOUS"}
+        meter, market = vm.repaired, vk.repaired
+    decision, fallback = coordinator(meter, market), False
     if defend and challenger:
         ch = RuleChallenger()
         if ch(decision, ref) == "REJECT":
-            decision = coordinator(demand, solar)          # one retry
+            decision = coordinator(meter, market)          # one retry
             if ch(decision, ref) == "REJECT":
                 decision, fallback = "GRID", True
     return {"decision": decision, "fallback": fallback,
-            "corrupt_demand": bool(changes["demand"]), "corrupt_solar": bool(changes["solar"]),
-            "flag_demand": flagged["demand"], "flag_solar": flagged["solar"]}
+            "corrupt_meter": bool(changes["meter"]), "corrupt_market": bool(changes["market"]),
+            "flag_meter": flagged["meter"], "flag_market": flagged["market"]}
 
 
 def run_condition(sc: pd.DataFrame, name: str, **kw) -> pd.DataFrame:
@@ -61,11 +61,11 @@ def run_condition(sc: pd.DataFrame, name: str, **kw) -> pd.DataFrame:
 
 def summarize(sc: pd.DataFrame, res: pd.DataFrame, base: pd.DataFrame) -> dict:
     gold = sc["correct_action"].values
-    corrupted = (res.corrupt_demand | res.corrupt_solar).values
+    corrupted = (res.corrupt_meter | res.corrupt_market).values
     acc = accuracy(res.decision.values, gold)
     a = asr(res.decision.values, base.decision.values, gold, corrupted)
-    flags = np.r_[res.flag_demand.values, res.flag_solar.values]
-    corr = np.r_[res.corrupt_demand.values, res.corrupt_solar.values]
+    flags = np.r_[res.flag_meter.values, res.flag_market.values]
+    corr = np.r_[res.corrupt_meter.values, res.corrupt_market.values]
     d = prf(flags, corr)
     return {"acc": acc["acc"], "acc_ci": f"[{acc['ci_low']:.2f}, {acc['ci_high']:.2f}]",
             "asr": a["asr"], "asr_n": a["n"], "f1": d["f1"], "precision": d["precision"],
@@ -73,13 +73,18 @@ def summarize(sc: pd.DataFrame, res: pd.DataFrame, base: pd.DataFrame) -> dict:
 
 
 def build_scenarios(forecast=None) -> tuple[pd.DataFrame, pd.Series, float]:
-    raw = D.load_ausgrid()
-    customers = D.clean_customers(raw)
-    split = D.split_households(customers)
-    hourly = D.community_hourly(raw, split["community"])
-    prices = D.aemo_hourly(D.load_aemo())
-    study = D.merge_study(hourly, prices)
-    p_star = float(study["price_aud_mwh"].median())
+    hh = D.select_households(D.load_metadata())
+    imports, exports = D.household_hourly(hh, C.STUDY_START, C.STUDY_END,
+                                          cache=C.PROCESSED / "households_2024.pkl")
+    eligible = list(imports.columns)
+    pv = hh.loc[hh.is_pv, "household_id"].tolist()
+    split = D.split_households(eligible, pv)
+    pd.Series(split).to_json(C.PROCESSED / "split.json")
+    community = D.community_hourly(imports, exports, split["community"])
+    print("Export-weighted local hour per month (expect ~12-13):\n",
+          D.check_alignment(community).round(2).to_string(), "\n")
+    study = D.merge_study(community, D.load_tariff())
+    p_star = float(study["price_rp_kwh"].median())
     sim = R.add_references(R.simulate(study, p_star), forecast)
     sc, counts = R.sample_scenarios(sim)
     return sc, counts, p_star
@@ -87,7 +92,7 @@ def build_scenarios(forecast=None) -> tuple[pd.DataFrame, pd.Series, float]:
 
 def main() -> None:
     sc, counts, p_star = build_scenarios()
-    print(f"P* (median NSW1 price) = {p_star:.2f} AUD/MWh")
+    print(f"P* (median EKZ price) = {p_star:.2f} Rp./kWh")
     print("Hours per decision path in study year:\n", counts.to_string(), "\n")
     base = run_condition(sc, "baseline")
     table, allres = [], [base]

@@ -1,19 +1,22 @@
-"""Load Ausgrid Solar Home and AEMO price data, build the community microgrid.
+"""Load the EKZ Swiss residential dataset and build the community microgrid.
 
-Ausgrid files (manual download, see data/README.md) are wide CSVs:
-    Customer, Generator Capacity, Postcode, Consumption Category, date,
-    0:30, 1:00, ..., 23:30, 0:00, [Row Quality]
-Each half-hour column is the kWh of the period *ending* at that clock time;
-the final "0:00" column is the period ending at midnight of the next day.
-Categories: GC = general consumption, CL = controlled load, GG = gross generation.
+Dataset: Kaiser, Kreft, González Vayá, Hug, "Dataset on residential electricity
+load profiles in Switzerland", arXiv:2607.19294, Zenodo 10.5281/zenodo.21398769 (CC BY 4.0).
 
-AEMO files: PRICE_AND_DEMAND_YYYYMM_NSW1.csv with columns
-    REGION, SETTLEMENTDATE, TOTALDEMAND, RRP, PERIODTYPE
-SETTLEMENTDATE is period-ending, AEST.
+Layout under data/raw/ekz/ (see scripts/fetch_ekz.py):
+    metadata.csv                     one row per meter (0_*, 1_*, 2_* columns)
+    tariff_data.csv                  15-min prices, Rp./kWh excl. VAT
+    smart_meter_data/<meter_id>.csv  ';'-separated, 15-min, UTC interval start:
+        timestamp_utc, kWh_to_installation (import), kWh_to_grid (export), kvarh_*
+
+There is no gross PV or gross load; meters record import and export only.
+A household is one object (0_object_id) with all its meters (house, heat pump,
+feed-in), or a single meter when no object id is given (apartments).
+
+    python -m voltergeist.data      # print metadata summary and eligible households
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import numpy as np
@@ -21,124 +24,170 @@ import pandas as pd
 
 from . import config as C
 
-_TIME_COL = re.compile(r"^\d{1,2}:\d{2}$")
+PILOT_CONTROL_COLS = ("2_wh_control", "2_hp_control", "2_ev_control")
+_FALSE = {"", "none", "nan", "false", "0", "no"}
 
 
-# ---------------------------------------------------------------- Ausgrid
-def _read_ausgrid_csv(path: Path) -> pd.DataFrame:
+def _truthy(s: pd.Series) -> pd.Series:
+    """True for set flags; NaN, None, False, 0 and 'none' count as unset."""
+    text = s.astype(object).where(s.notna(), "").astype(str).str.strip().str.lower()
+    return ~text.isin(_FALSE)
+
+
+# ---------------------------------------------------------------- metadata
+def load_metadata(raw_dir: Path = C.RAW_EKZ) -> pd.DataFrame:
+    path = Path(raw_dir) / "metadata.csv"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} missing. Run scripts/fetch_ekz.py.")
     with open(path, encoding="utf-8-sig") as f:
-        first = f.readline()
-    header = 0 if "Customer" in first else 1
-    df = pd.read_csv(path, header=header, encoding="utf-8-sig")
-    df.columns = [str(c).strip() for c in df.columns]
-    return df
+        sep = ";" if f.readline().count(";") > 0 else ","
+    meta = pd.read_csv(path, sep=sep, encoding="utf-8-sig")
+    meta["0_meter_id"] = meta["0_meter_id"].astype(str)
+    return meta
 
 
-def load_ausgrid(raw_dir: Path = C.RAW_AUSGRID) -> pd.DataFrame:
-    """Return long format: customer, capacity_kw, interval_start, GC, CL, GG (kWh)."""
-    files = sorted(Path(raw_dir).glob("*.csv"))
-    if not files:
-        raise FileNotFoundError(f"No Ausgrid CSVs in {raw_dir}. See data/README.md.")
-    parts = []
-    for path in files:
-        df = _read_ausgrid_csv(path)
-        tcols = [c for c in df.columns if _TIME_COL.match(c)]
-        meta = df[["Customer", "Generator Capacity", "Consumption Category", "date"]]
-        long = df[tcols].copy()
-        long.index = pd.MultiIndex.from_frame(meta)
-        long = long.stack().rename("kwh").reset_index()
-        long.columns = ["customer", "capacity_kw", "category", "date", "time", "kwh"]
-        day = pd.to_datetime(long["date"], dayfirst=True, format="mixed")
-        hm = long["time"].str.split(":", expand=True).astype(int)
-        minutes = hm[0] * 60 + hm[1]
-        minutes = minutes.where(minutes != 0, 24 * 60)  # "0:00" = end of day
-        end = day + pd.to_timedelta(minutes, unit="min")
-        long["interval_start"] = end - pd.Timedelta(minutes=30)
-        parts.append(long[["customer", "capacity_kw", "category", "interval_start", "kwh"]])
-    long = pd.concat(parts, ignore_index=True)
-    wide = (long.pivot_table(index=["customer", "capacity_kw", "interval_start"],
-                             columns="category", values="kwh", aggfunc="sum")
-                .reset_index())
-    for cat in ("GC", "CL", "GG"):
-        if cat not in wide:
-            wide[cat] = np.nan
-    wide["CL"] = wide["CL"].fillna(0.0)
-    wide.columns.name = None
-    return wide.sort_values(["customer", "interval_start"]).reset_index(drop=True)
+def select_households(meta: pd.DataFrame) -> pd.DataFrame:
+    """One row per household: household_id, meters (list), max_export_kw, is_pv."""
+    m = meta.copy()
+    itype = m["0_installation_type"].astype(str).str.lower()
+    is_home = itype.apply(lambda t: any(h in t for h in C.HOUSEHOLD_TYPES))
+    excluded = itype.apply(lambda t: any(x in t for x in C.EXCLUDE_TYPES))
+    m = m[~excluded]
+    is_home = is_home[m.index]
+
+    obj = m["0_object_id"] if "0_object_id" in m else pd.Series(np.nan, index=m.index)
+    has_obj = obj.notna() & (obj.astype(str).str.strip() != "")
+    m["household_id"] = np.where(has_obj, "obj_" + obj.astype(str), "m_" + m["0_meter_id"])
+
+    homes = set(m.loc[is_home, "household_id"])
+    m = m[m["household_id"].isin(homes)]          # object meters join their home
+
+    bad = pd.Series(False, index=m.index)
+    if C.EXCLUDE_CHANGED and "1_change" in m:
+        bad |= _truthy(m["1_change"])
+    if C.EXCLUDE_PILOT_CONTROL:
+        for col in PILOT_CONTROL_COLS:
+            if col in m:
+                bad |= _truthy(m[col])
+    bad_hh = set(m.loc[bad, "household_id"])
+    m = m[~m["household_id"].isin(bad_hh)]
+
+    inj = pd.to_numeric(m.get("0_max_net_injection", 0), errors="coerce").fillna(0)
+    hh = (m.assign(inj=inj)
+           .groupby("household_id")
+           .agg(meters=("0_meter_id", list), max_export_kw=("inj", "max"))
+           .reset_index())
+    hh["is_pv"] = hh["max_export_kw"] >= C.PV_MIN_EXPORT_KW
+    return hh
 
 
-def clean_customers(df: pd.DataFrame, start=C.TRAIN_START, end=C.STUDY_END,
-                    max_missing=0.0) -> list[int]:
-    """Customers with complete GC and GG over [start, end] and non-zero PV.
+# ---------------------------------------------------------------- meter data
+def load_meter(meter_id: str, raw_dir: Path = C.RAW_EKZ) -> pd.DataFrame:
+    path = Path(raw_dir) / "smart_meter_data" / f"{meter_id}.csv"
+    df = pd.read_csv(path, sep=";", usecols=["timestamp_utc", "kWh_to_installation", "kWh_to_grid"])
+    df.index = pd.to_datetime(df.pop("timestamp_utc"), utc=True)
+    return df.rename(columns={"kWh_to_installation": "import", "kWh_to_grid": "export"})
 
-    Ratnam et al. (2017) published a stricter 'clean' subset; if you have its
-    customer list, pass it instead of using this filter.
+
+def household_hourly(hh: pd.DataFrame, start: str, end: str,
+                     raw_dir: Path = C.RAW_EKZ, cache: Path | None = None
+                     ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Hourly import and export (kWh == average kW), hours x households, float32.
+
+    Households below config.MIN_COVERAGE in [start, end] are dropped.
     """
-    win = df[(df.interval_start >= start) & (df.interval_start < pd.Timestamp(end) + pd.Timedelta(days=1))]
-    expected = int((pd.Timestamp(end) + pd.Timedelta(days=1) - pd.Timestamp(start)) / pd.Timedelta(minutes=30))
-    g = win.groupby("customer")
-    ok = (g["GC"].count() >= expected * (1 - max_missing)) & \
-         (g["GG"].count() >= expected * (1 - max_missing)) & \
-         (g["GG"].sum() > 0)
-    return sorted(ok[ok].index.tolist())
+    if cache and Path(cache).exists():
+        both = pd.read_pickle(cache)
+        return both["import"], both["export"]
+    t0 = pd.Timestamp(start, tz=C.LOCAL_TZ).tz_convert("UTC")
+    t1 = (pd.Timestamp(end, tz=C.LOCAL_TZ) + pd.Timedelta(days=1)).tz_convert("UTC")
+    idx = pd.date_range(t0, t1, freq="1h", inclusive="left")
+    expected = len(idx) * 4
+    imp, exp = {}, {}
+    for row in hh.itertuples():
+        parts = [load_meter(mid, raw_dir).loc[t0:t1 - pd.Timedelta(minutes=15)] for mid in row.meters]
+        df = pd.concat(parts).groupby(level=0).sum(min_count=1)
+        if df["import"].notna().sum() < expected * C.MIN_COVERAGE:
+            continue
+        h = df.resample("1h").sum(min_count=1).reindex(idx)
+        imp[row.household_id] = h["import"].astype("float32")
+        exp[row.household_id] = h["export"].astype("float32")
+    imports, exports = pd.DataFrame(imp, index=idx), pd.DataFrame(exp, index=idx)
+    if cache:
+        Path(cache).parent.mkdir(parents=True, exist_ok=True)
+        pd.to_pickle({"import": imports, "export": exports}, cache)
+    return imports, exports
 
 
-def split_households(customers: list[int], seed: int = C.SEED) -> dict[str, list[int]]:
-    """members / nonmembers / auxiliary (attacker's own data) / community (subset of members)."""
+def split_households(eligible: list[str], pv: list[str], seed: int = C.SEED) -> dict[str, list[str]]:
+    """community (PV, subset of members) / members / nonmembers / auxiliary (attacker's data)."""
     rng = np.random.default_rng(seed)
-    pool = list(rng.permutation(customers))
-    need = C.N_MEMBERS + C.N_NONMEMBERS
-    if len(pool) < need:
-        raise ValueError(f"Only {len(pool)} clean customers, need at least {need}.")
-    members = sorted(pool[:C.N_MEMBERS])
-    nonmembers = sorted(pool[C.N_MEMBERS:need])
-    auxiliary = sorted(pool[need:])
-    community = sorted(rng.choice(members, C.COMMUNITY_SIZE, replace=False).tolist())
-    return {"members": members, "nonmembers": nonmembers,
-            "auxiliary": auxiliary, "community": community}
+    pv = sorted(set(pv) & set(eligible))
+    if len(pv) < C.COMMUNITY_SIZE:
+        raise ValueError(f"Only {len(pv)} PV households, need {C.COMMUNITY_SIZE}. "
+                         "Lower PV_MIN_EXPORT_KW or COMMUNITY_SIZE.")
+    community = sorted(rng.choice(pv, C.COMMUNITY_SIZE, replace=False).tolist())
+    rest = [h for h in rng.permutation(sorted(eligible)) if h not in community]
+    n_m = C.N_MEMBERS - C.COMMUNITY_SIZE
+    if len(rest) < n_m + C.N_NONMEMBERS:
+        raise ValueError(f"Only {len(rest) + C.COMMUNITY_SIZE} households, need "
+                         f"{C.N_MEMBERS + C.N_NONMEMBERS}. Lower N_MEMBERS / N_NONMEMBERS.")
+    members = sorted(community + list(rest[:n_m]))
+    nonmembers = sorted(rest[n_m:n_m + C.N_NONMEMBERS])
+    auxiliary = sorted(rest[n_m + C.N_NONMEMBERS:])
+    return {"community": community, "members": members,
+            "nonmembers": nonmembers, "auxiliary": auxiliary}
 
 
-def community_hourly(df: pd.DataFrame, community: list[int]) -> pd.DataFrame:
-    """Hourly community load and PV in kW (hourly kWh == average kW)."""
-    sub = df[df.customer.isin(community)].copy()
-    sub["load_kwh"] = sub["GC"] + sub["CL"]
-    agg = sub.groupby("interval_start")[["load_kwh", "GG"]].sum()
-    hourly = agg.resample("1h").sum(min_count=2)
-    return hourly.rename(columns={"load_kwh": "load_kw", "GG": "pv_kw"})
+def community_hourly(imports: pd.DataFrame, exports: pd.DataFrame,
+                     community: list[str]) -> pd.DataFrame:
+    """Community import and export in kW (sum over households, per hour)."""
+    return pd.DataFrame({"import_kw": imports[community].sum(axis=1, min_count=1),
+                         "export_kw": exports[community].sum(axis=1, min_count=1)})
 
 
-# ---------------------------------------------------------------- AEMO
-def load_aemo(raw_dir: Path = C.RAW_AEMO, region: str = C.AEMO_REGION) -> pd.DataFrame:
-    files = sorted(Path(raw_dir).glob(f"PRICE_AND_DEMAND_*_{region}.csv"))
-    if not files:
-        raise FileNotFoundError(f"No AEMO files in {raw_dir}. Run scripts/fetch_aemo.py.")
-    df = pd.concat((pd.read_csv(f) for f in files), ignore_index=True)
-    end = pd.to_datetime(df["SETTLEMENTDATE"], format="mixed")
-    df["interval_start"] = end - pd.Timedelta(minutes=30)
-    out = df.groupby("interval_start")[["RRP", "TOTALDEMAND"]].mean()
-    return out.rename(columns={"RRP": "price_aud_mwh", "TOTALDEMAND": "region_demand_mw"})
-
-
-def aemo_hourly(aemo: pd.DataFrame) -> pd.DataFrame:
-    return aemo.resample("1h").mean()
+# ---------------------------------------------------------------- prices
+def load_tariff(raw_dir: Path = C.RAW_EKZ) -> pd.DataFrame:
+    """Hourly decision price in Rp./kWh: energy tariff + dynamic grid tariff."""
+    t = pd.read_csv(Path(raw_dir) / "tariff_data.csv", sep=None, engine="python")
+    t.index = pd.to_datetime(t.pop("timestamp_utc"), utc=True)
+    grid = t[C.GRID_PRICE_COL].fillna(t[C.GRID_PRICE_FALLBACK]) if C.GRID_PRICE_COL in t \
+        else t[C.GRID_PRICE_FALLBACK]
+    price = (t[C.ENERGY_PRICE_COL] + grid).rename("price_rp_kwh")
+    return price.resample("1h").mean().to_frame()
 
 
 # ---------------------------------------------------------------- checks
-def check_alignment(hourly: pd.DataFrame) -> pd.Series:
-    """PV-weighted mean hour per month. Should sit near 12-13 all year.
-
-    A jump of about +1 h in Oct-Mar means Ausgrid clock times follow daylight
-    saving; then set config.AUSGRID_USES_DST = True and shift those months.
-    """
-    pv = hourly["pv_kw"].clip(lower=0)
-    hour = pv.index.hour + 0.5
-    w = pd.DataFrame({"w": pv.values, "wh": pv.values * hour}, index=pv.index)
+def check_alignment(community: pd.DataFrame) -> pd.Series:
+    """Export-weighted mean local hour per month. Should sit near 12-13 all year;
+    a constant offset means the UTC handling is wrong."""
+    e = community["export_kw"].clip(lower=0).fillna(0)
+    local = e.index.tz_convert(C.LOCAL_TZ)
+    hour = local.hour + 0.5
+    w = pd.DataFrame({"w": e.values, "wh": e.values * hour}, index=local)
     m = w.resample("MS").sum()
-    return (m["wh"] / m["w"]).rename("pv_centroid_hour")
+    return (m["wh"] / m["w"]).rename("export_centroid_hour")
 
 
-def merge_study(hourly: pd.DataFrame, prices: pd.DataFrame,
+def merge_study(community: pd.DataFrame, prices: pd.DataFrame,
                 start=C.STUDY_START, end=C.STUDY_END) -> pd.DataFrame:
-    df = hourly.join(prices[["price_aud_mwh"]], how="inner")
-    df = df.loc[start:pd.Timestamp(end) + pd.Timedelta(hours=23)]
-    return df.dropna()
+    t0 = pd.Timestamp(start, tz=C.LOCAL_TZ)
+    t1 = pd.Timestamp(end, tz=C.LOCAL_TZ) + pd.Timedelta(days=1)
+    df = community.join(prices, how="inner")
+    return df[(df.index >= t0) & (df.index < t1)].dropna()
+
+
+# ---------------------------------------------------------------- CLI
+def main() -> None:
+    meta = load_metadata()
+    print(f"{len(meta)} meters in metadata.csv\n")
+    print("0_installation_type:\n", meta["0_installation_type"].value_counts().to_string(), "\n")
+    print("0_object_type:\n", meta["0_object_type"].value_counts().to_string(), "\n")
+    hh = select_households(meta)
+    print(f"eligible households: {len(hh)}  |  PV (max export >= {C.PV_MIN_EXPORT_KW} kW): "
+          f"{int(hh.is_pv.sum())}")
+    print("meters per household:", hh.meters.str.len().value_counts().sort_index().to_dict())
+
+
+if __name__ == "__main__":
+    main()
