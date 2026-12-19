@@ -1,0 +1,9 @@
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+requests>=2.31
+autogen-agentchat==0.7.5
+autogen-ext[ollama]==0.7.5
+torch>=2.2
+opacus==1.6.0
+pytest>=8.0
