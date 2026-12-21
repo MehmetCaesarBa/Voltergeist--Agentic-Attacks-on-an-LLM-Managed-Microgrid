@@ -13,6 +13,8 @@ The forecaster is also the Inspector's reference. That couples the two halves: s
 
 Full plan (Turkish): [`docs/proposal.md`](docs/proposal.md)
 
+Who owns what: [`docs/ROLES.md`](docs/ROLES.md)
+
 ## Data
 
 - [Residential electricity load profiles in Switzerland](https://zenodo.org/records/21398769): 2,447 installations, canton of Zurich, 15-minute import/export, 2023–2024, with tariff data including a dynamic grid tariff. CC BY 4.0. Kaiser et al., [arXiv:2607.19294](https://arxiv.org/abs/2607.19294).
@@ -47,11 +49,11 @@ python -m voltergeist.stats                                # tables and tests fr
 
 | Path | What | Status | Owner |
 |---|---|---|---|
-| `src/voltergeist/config.py` | All constants | done | all |
-| `src/voltergeist/data.py` | EKZ loading, household selection, community, tariff, alignment check | done | all |
-| `src/voltergeist/rules.py` | Decision rule, battery simulation, value, sampling, fixed scenarios | done | all |
-| `src/voltergeist/metrics.py` | Accuracy, ASR, P/R/F1, Wilson, McNemar, Holm, AUC | done | all |
-| `src/voltergeist/presim.py` | LLM-free pre-simulation, shared pipeline (`run_one`) | done | all |
+| `src/voltergeist/config.py` | All constants | done | Caesar (thresholds: Person 2) |
+| `src/voltergeist/data.py` | EKZ loading, household selection, community, tariff, alignment check | done | Caesar |
+| `src/voltergeist/rules.py` | Decision rule, battery simulation, value, sampling, fixed scenarios | done | Caesar |
+| `src/voltergeist/metrics.py` | Accuracy, ASR, P/R/F1, Wilson, McNemar, Holm, AUC | done | Caesar |
+| `src/voltergeist/presim.py` | LLM-free pre-simulation, shared pipeline (`run_one`) | done | Caesar |
 | `src/voltergeist/attack.py` | Random AutoInject, oracle adaptive attacker | done | Caesar |
 | `src/voltergeist/defense.py` | Threshold Inspector, rule Challenger | done | Caesar |
 | `src/voltergeist/agents.py` | Task agents, LLM Inspector and Challenger, adaptive attacker agent | done | Caesar |
