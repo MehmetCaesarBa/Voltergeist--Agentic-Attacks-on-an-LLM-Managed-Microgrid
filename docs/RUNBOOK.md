@@ -1,0 +1,57 @@
+# Runbook
+
+Every training job and experiment, in order, with the check that tells you it worked. Run each command from the repository root with the virtual environment active. Log every run in the run log of the plan document.
+
+## Before every run
+
+1. `git pull` on the `main` branch.
+2. Write down the commit: `git rev-parse --short HEAD`.
+3. For LLM runs, check that Ollama is running: `ollama list` must show `llama3.1:8b` (or the model the team chose).
+
+If a command stops with an error, copy the last 20 lines into the group chat and do not change any code. A stopped LLM run continues from where it stopped when you run the same command again.
+
+## One-time setup
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate            # Windows; on Linux or macOS: source .venv/bin/activate
+pip install -r requirements.txt
+pip install -e .
+ollama pull llama3.1:8b
+python scripts/fetch_ekz.py        # skip if data/raw/ekz/metadata.csv already exists
+```
+
+## Steps
+
+| # | Command | Output | Check |
+| --- | --- | --- | --- |
+| 1 | `pytest -q` | test summary | Ends with `passed` and no `failed` |
+| 2 | `python -m voltergeist.presim` | `results/presim_summary.csv`, `data/processed/scenarios.csv`, `data/processed/p_star.json` | Table matches the design document (attack Pm 0.5 accuracy 0.880, defense only 0.880) |
+| 3 | `python -m voltergeist.forecaster --eps inf` | `results/forecaster_mae.csv`, `data/processed/forecast_eps_inf.csv` | MAE rows for members 2023, members 2024, non-members 2024 |
+| 4 | `python -m voltergeist.presim --reference forecast` | `results/presim_summary_forecast.csv` | "defense_only" accuracy higher than in step 2 |
+| 5 | `python -m voltergeist.run --make-messages` | `data/processed/messages.jsonl` | Prints `messages: 200 scenarios` and both agents above 95% exact |
+| 6 | `python -m voltergeist.run --condition baseline --limit 40` | `results/baseline_n40.jsonl` | 40 rows; accuracy printed (team target: at least 0.90) |
+| 7 | `python -m voltergeist.run --condition attack --limit 40 --reference forecast` | `results/attack_pm0.5_forecast_n40.jsonl` | 40 rows |
+| 8 | `python -m voltergeist.run --condition attack_defense --limit 40 --reference forecast` | `results/attack_defense_pm0.5_forecast_n40.jsonl` | 40 rows |
+| 9 | `python -m voltergeist.forecaster --eps 8` then `--eps 1` | `data/processed/forecast_eps8.csv`, `data/processed/forecast_eps1.csv` | Two new MAE rows each |
+| 10 | `python -m voltergeist.mia --eps inf`, then `8`, then `1` | `results/mia_errors_eps<eps>.csv`, `results/mia_baseline.csv` | One row per privacy level in `mia_baseline.csv` |
+| 11 | `python -m voltergeist.mia_agent --eps inf`, then `8`, then `1` | `results/mia_agent_eps<eps>.jsonl`, `results/mia_agent_summary.csv` | One summary row per privacy level |
+| 12 | Every command printed by `python -m voltergeist.run --list` | one `results/<run>.jsonl` each | Each file has 200 rows |
+| 13 | `python -m voltergeist.stats` | `results/summary.csv`, `results/summary.md`, `results/fields.csv`, `results/comparisons.csv` | One summary row per run |
+
+Steps 3, 9 and 10 need Person 2's code; steps 5 to 8 and 11 to 13 need Ollama. Step 12 is about 15 runs and several thousand model calls. Expect a few hours on the RTX 4060, so start it in the evening.
+
+## Counting rows
+
+```powershell
+(Get-Content results\baseline_n40.jsonl | Measure-Object -Line).Lines     # Windows PowerShell
+```
+
+```bash
+wc -l results/baseline_n40.jsonl                                           # Linux or macOS
+```
+
+## Notes
+
+- The `--reference forecast_eps1` runs in step 12 keep the Inspector thresholds that were tuned for the forecaster without privacy. That is intended, because they measure how much a private forecaster weakens the defense.
+- A run's settings and commit are saved next to its results in `results/<run>.meta.json`.

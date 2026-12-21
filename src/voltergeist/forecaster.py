@@ -8,6 +8,12 @@ Design (from docs/proposal.md):
   train  : member households, 2023 (config.TRAIN_START .. TRAIN_END)
   DP     : Opacus PrivacyEngine.make_private_with_epsilon(..., target_epsilon=eps,
            target_delta=config.DP_DELTA, max_grad_norm=1.0) for eps in config.DP_EPSILONS
+  CLI    : python -m voltergeist.forecaster --eps inf|8|1
+           writes results/forecaster_mae.csv (one row per eps and evaluation set) and the
+           community forecast for every 2024 hour to config.FORECAST_FILES:
+             data/processed/forecast_eps_inf.csv | forecast_eps8.csv | forecast_eps1.csv
+           columns: timestamp (UTC, index), import_fc_kw, export_fc_kw
+           presim --reference and run --reference read exactly these files.
   serve  : forecast(household_series) -> (import_fc, export_fc)  # black-box API for the MIA agent
            community_forecast(study_index) -> DataFrame[import_fc_kw, export_fc_kw]  # Inspector reference
 """

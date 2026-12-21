@@ -119,3 +119,23 @@ def view(*msgs: dict) -> tuple[float, float, str, float]:
     for m in msgs:
         v.update(m)
     return v["import_kw"], v["export_kw"], v["price_level"], v["soc_pct"]
+
+
+def load_scenarios(path=None) -> pd.DataFrame:
+    """The fixed 200 scenarios written by the pre-simulation (data/processed/scenarios.csv)."""
+    sc = pd.read_csv(path or C.PROCESSED / "scenarios.csv", index_col=0)
+    sc.index = pd.to_datetime(sc.index, utc=True)
+    return sc
+
+
+def apply_reference(sc: pd.DataFrame, forecast: pd.DataFrame | None) -> pd.DataFrame:
+    """Swap the import/export reference for a forecast; same scenarios, same battery reference."""
+    if forecast is None:
+        return sc
+    out = sc.copy()
+    fc = forecast.reindex(out.index)
+    if fc[["import_fc_kw", "export_fc_kw"]].isna().any().any():
+        raise ValueError("Forecast file does not cover every scenario hour.")
+    out["import_ref_kw"] = fc["import_fc_kw"].values
+    out["export_ref_kw"] = fc["export_fc_kw"].values
+    return out

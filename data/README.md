@@ -7,7 +7,7 @@ Raw data is not committed. Fetch it into `data/raw/ekz/` as below.
 2,447 residential installations in the canton of Zurich, 2023–2024, 15-minute grid import and export per meter, installation metadata and tariff data (including a dynamic grid tariff).
 
 ```bash
-python scripts/fetch_ekz.py      # downloads dataset.zip (~900 MB) from Zenodo, checks MD5, extracts
+python scripts/fetch_ekz.py      # downloads dataset.zip (~900 MB) from Zenodo, checks MD5, extracts the 2 small files
 python -m voltergeist.data       # prints installation types and the number of eligible / PV households
 ```
 
@@ -15,10 +15,12 @@ Expected layout:
 
 ```
 data/raw/ekz/
+├── dataset.zip        # keep it: meter CSVs (~7.5 GB unzipped) are read from inside the zip
 ├── metadata.csv
-├── tariff_data.csv
-└── smart_meter_data/<meter_id>.csv
+└── tariff_data.csv
 ```
+
+`python scripts/fetch_ekz.py --full` extracts every meter CSV instead, if you prefer.
 
 If the script can't download, get `dataset.zip` from the [Zenodo record](https://zenodo.org/records/21398769), put it in `data/raw/ekz/` and run the script again.
 

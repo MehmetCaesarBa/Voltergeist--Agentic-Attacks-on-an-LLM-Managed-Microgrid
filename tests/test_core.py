@@ -79,6 +79,16 @@ def test_pipeline(ekz_dir, monkeypatch):
 
     imports, exports = D.household_hourly(hh, START, END, raw_dir=ekz_dir)
     assert imports.shape[1] == 58 and str(imports.index.tz) == "UTC"
+
+    # meters can also be read straight from dataset.zip
+    import shutil, zipfile
+    with zipfile.ZipFile(ekz_dir / "dataset.zip", "w") as z:
+        for f in (ekz_dir / "smart_meter_data").glob("*.csv"):
+            z.write(f, f"smart_meter_data/{f.name}")
+    shutil.rmtree(ekz_dir / "smart_meter_data")
+    D._zip.cache_clear()
+    imp_zip, _ = D.household_hourly(hh, START, END, raw_dir=ekz_dir)
+    pd.testing.assert_frame_equal(imports, imp_zip)
     split = D.split_households(list(imports.columns), hh.loc[hh.is_pv, "household_id"].tolist())
     assert set(split["community"]) <= set(split["members"])
     assert not set(split["members"]) & set(split["nonmembers"])

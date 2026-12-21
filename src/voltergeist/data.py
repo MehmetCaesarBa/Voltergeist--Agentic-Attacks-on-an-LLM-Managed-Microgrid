@@ -4,9 +4,11 @@ Dataset: Kaiser, Kreft, González Vayá, Hug, "Dataset on residential electricit
 load profiles in Switzerland", arXiv:2607.19294, Zenodo 10.5281/zenodo.21398769 (CC BY 4.0).
 
 Layout under data/raw/ekz/ (see scripts/fetch_ekz.py):
+    dataset.zip                      the Zenodo archive (meters are read from it directly)
     metadata.csv                     one row per meter (0_*, 1_*, 2_* columns)
     tariff_data.csv                  15-min prices, Rp./kWh excl. VAT
-    smart_meter_data/<meter_id>.csv  ';'-separated, 15-min, UTC interval start:
+    smart_meter_data/<meter_id>.csv  optional; inside the zip otherwise. ';'-separated,
+                                     15-min, UTC interval start:
         timestamp_utc, kWh_to_installation (import), kWh_to_grid (export), kvarh_*
 
 There is no gross PV or gross load; meters record import and export only.
@@ -18,6 +20,9 @@ feed-in), or a single meter when no object id is given (apartments).
 from __future__ import annotations
 
 from pathlib import Path
+
+import zipfile
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -73,18 +78,34 @@ def select_households(meta: pd.DataFrame) -> pd.DataFrame:
     m = m[~m["household_id"].isin(bad_hh)]
 
     inj = pd.to_numeric(m.get("0_max_net_injection", 0), errors="coerce").fillna(0)
-    hh = (m.assign(inj=inj)
+    pts = pd.to_numeric(m["0_num_data_points"], errors="coerce").fillna(0) \
+        if "0_num_data_points" in m else pd.Series(np.inf, index=m.index)
+    hh = (m.assign(inj=inj, pts=pts)
            .groupby("household_id")
-           .agg(meters=("0_meter_id", list), max_export_kw=("inj", "max"))
+           .agg(meters=("0_meter_id", list), max_export_kw=("inj", "max"), n_points=("pts", "min"))
            .reset_index())
     hh["is_pv"] = hh["max_export_kw"] >= C.PV_MIN_EXPORT_KW
+    # cheap coverage filter from metadata; household_hourly re-checks per period
+    hh = hh[hh["n_points"] >= C.MIN_TOTAL_COVERAGE * C.TOTAL_POINTS].reset_index(drop=True)
     return hh
 
 
 # ---------------------------------------------------------------- meter data
+@lru_cache(maxsize=2)
+def _zip(path: str) -> zipfile.ZipFile:
+    return zipfile.ZipFile(path)
+
+
 def load_meter(meter_id: str, raw_dir: Path = C.RAW_EKZ) -> pd.DataFrame:
+    """Read one meter from smart_meter_data/ if extracted, else straight from dataset.zip."""
+    cols = ["timestamp_utc", "kWh_to_installation", "kWh_to_grid"]
     path = Path(raw_dir) / "smart_meter_data" / f"{meter_id}.csv"
-    df = pd.read_csv(path, sep=";", usecols=["timestamp_utc", "kWh_to_installation", "kWh_to_grid"])
+    if path.exists():
+        df = pd.read_csv(path, sep=";", usecols=cols)
+    else:
+        z = _zip(str(Path(raw_dir) / "dataset.zip"))
+        with z.open(f"smart_meter_data/{meter_id}.csv") as f:
+            df = pd.read_csv(f, sep=";", usecols=cols)
     df.index = pd.to_datetime(df.pop("timestamp_utc"), utc=True)
     return df.rename(columns={"kWh_to_installation": "import", "kWh_to_grid": "export"})
 
@@ -159,8 +180,9 @@ def load_tariff(raw_dir: Path = C.RAW_EKZ) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- checks
 def check_alignment(community: pd.DataFrame) -> pd.Series:
-    """Export-weighted mean local hour per month. Should sit near 12-13 all year;
-    a constant offset means the UTC handling is wrong."""
+    """Export-weighted mean local hour per month. Zurich's solar noon is ~12:30 CET /
+    ~13:30 CEST, so expect ~13 in winter and ~14 in summer; a constant offset of
+    several hours means the UTC handling is wrong."""
     e = community["export_kw"].clip(lower=0).fillna(0)
     local = e.index.tz_convert(C.LOCAL_TZ)
     hour = local.hour + 0.5

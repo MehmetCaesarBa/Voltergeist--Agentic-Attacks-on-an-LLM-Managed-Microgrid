@@ -33,26 +33,34 @@ python -m voltergeist.data            # check eligible / PV households
 ## Run
 
 ```bash
-python -m voltergeist.presim                          # no LLM: rule coordinator, threshold Inspector
-python -m voltergeist.run --condition baseline --limit 40
 pytest -q
+python -m voltergeist.presim                               # no LLM: rule coordinator, threshold Inspector
+python -m voltergeist.run --make-messages                  # task agents write the clean messages once
+python -m voltergeist.run --condition baseline --limit 40
+python -m voltergeist.run --list                           # every full-run command
+python -m voltergeist.stats                                # tables and tests from all runs
 ```
+
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md) has every step in order with its check.
 
 ## Layout
 
 | Path | What | Status | Owner |
 |---|---|---|---|
 | `src/voltergeist/config.py` | All constants | done | all |
-| `src/voltergeist/data.py` | EKZ loading, household selection, community, tariff, alignment check | done | A |
-| `src/voltergeist/rules.py` | Decision rule, battery simulation, value, sampling | done | A |
-| `src/voltergeist/metrics.py` | Accuracy, ASR, P/R/F1, Wilson, McNemar, Holm, AUC | done | A |
-| `src/voltergeist/forecaster.py` | Day-ahead forecaster, DP-SGD | interface | A |
-| `src/voltergeist/agents.py` | AutoGen + Ollama agents and prompts | coordinator done | B |
-| `src/voltergeist/run.py` | LLM experiment runner with checkpoints | baseline only | B |
-| `src/voltergeist/attack.py` | Random AutoInject, oracle adaptive attacker | done | C |
-| `src/voltergeist/mia.py` | Membership inference attacks | interface | C |
-| `src/voltergeist/defense.py` | Threshold Inspector, rule Challenger | done | D |
-| `src/voltergeist/presim.py` | LLM-free pre-simulation | done | all |
+| `src/voltergeist/data.py` | EKZ loading, household selection, community, tariff, alignment check | done | all |
+| `src/voltergeist/rules.py` | Decision rule, battery simulation, value, sampling, fixed scenarios | done | all |
+| `src/voltergeist/metrics.py` | Accuracy, ASR, P/R/F1, Wilson, McNemar, Holm, AUC | done | all |
+| `src/voltergeist/presim.py` | LLM-free pre-simulation, shared pipeline (`run_one`) | done | all |
+| `src/voltergeist/attack.py` | Random AutoInject, oracle adaptive attacker | done | Caesar |
+| `src/voltergeist/defense.py` | Threshold Inspector, rule Challenger | done | Caesar |
+| `src/voltergeist/agents.py` | Task agents, LLM Inspector and Challenger, adaptive attacker agent | done | Caesar |
+| `src/voltergeist/run.py` | LLM experiment runner, all conditions, checkpoints | done | Caesar |
+| `src/voltergeist/mia_agent.py` | Membership inference attacker agent | done | Caesar |
+| `src/voltergeist/stats.py` | Summary tables, McNemar with Holm | done | Caesar |
+| `src/voltergeist/forecaster.py` | Day-ahead forecaster, DP-SGD | interface | Person 2 |
+| `src/voltergeist/mia.py` | Membership inference baseline | interface | Person 2 |
+| `docs/RUNBOOK.md` | Every run in order, with checks | done | Person 1 runs it |
 
 ## Ethics
 

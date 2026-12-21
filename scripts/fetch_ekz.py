@@ -2,13 +2,12 @@
 
     python scripts/fetch_ekz.py
 
-Downloads dataset.zip (about 900 MB), checks its MD5 and extracts it so that
-data/raw/ekz/ holds metadata.csv, tariff_data.csv and smart_meter_data/.
+Downloads dataset.zip (about 900 MB), checks its MD5 and extracts metadata.csv and
+tariff_data.csv. Meter files stay in the zip; data.py reads them from there.
 If the download fails, get dataset.zip from the Zenodo page by hand, put it in
 data/raw/ekz/ and run this script again.
 """
 import hashlib
-import shutil
 import zipfile
 from pathlib import Path
 
@@ -48,15 +47,14 @@ def main() -> None:
         print()
     if md5(zpath) != MD5:
         raise SystemExit(f"MD5 mismatch for {zpath}; delete it and download again.")
+    # Meter CSVs (~7.5 GB unzipped) are read straight from the zip; extract only the
+    # two small files. Pass --full to extract everything.
+    import sys
     with zipfile.ZipFile(zpath) as z:
-        z.extractall(OUT)
-    # flatten a single top-level folder, if the zip has one
-    meta = next(OUT.rglob("metadata.csv"))
-    if meta.parent != OUT:
-        for item in meta.parent.iterdir():
-            shutil.move(str(item), OUT / item.name)
-    print("extracted to", OUT)
-    print("you can delete", zpath)
+        names = z.namelist() if "--full" in sys.argv else ["metadata.csv", "tariff_data.csv"]
+        for n in names:
+            z.extract(n, OUT)
+    print("ready:", OUT, "(keep dataset.zip, the meters are read from it)")
 
 
 if __name__ == "__main__":

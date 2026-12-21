@@ -22,6 +22,8 @@ EXCLUDE_CHANGED = True          # drop meters with 1_change == True
 EXCLUDE_PILOT_CONTROL = True    # drop meters with water heater / heat pump / EV load control
 PV_MIN_EXPORT_KW = 1.0          # household counts as PV if 0_max_net_injection >= this
 MIN_COVERAGE = 0.95             # share of 15-min steps present in the period
+TOTAL_POINTS = 70176            # 15-min steps in 2023-2024 (731 days x 96)
+MIN_TOTAL_COVERAGE = 0.5        # coarse metadata filter: at least ~1 year of data overall
 
 # --- Prices (tariff_data.csv, Rp./kWh excl. VAT) ---
 # Decision price = energy tariff + dynamic grid tariff (falls back to standard grid tariff).
@@ -38,6 +40,13 @@ SOC_INIT = 50.0          # %
 SOC_FULL = 95.0          # % : no CHARGE at or above this
 SOC_DISCHARGE_MIN = 30.0 # % : DISCHARGE needs at least this
 SOC_FLOOR = 10.0         # % : physical lower limit in simulation
+
+# --- Community forecasts written by forecaster.py (Person 2, tasks 2.1 and 2.3) ---
+FORECAST_FILES = {
+    "forecast": PROCESSED / "forecast_eps_inf.csv",
+    "forecast_eps8": PROCESSED / "forecast_eps8.csv",
+    "forecast_eps1": PROCESSED / "forecast_eps1.csv",
+}
 
 # --- Scenarios ---
 SCENARIOS_PER_PATH = 50  # 4 paths -> 200 scenarios
