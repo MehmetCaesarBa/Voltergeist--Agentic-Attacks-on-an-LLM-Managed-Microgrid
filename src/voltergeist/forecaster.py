@@ -73,9 +73,9 @@ def eps_tag(epsilon: float | None) -> str:
     return f"{float(epsilon):g}"
 
 
-def model_path(eps: str, results_dir: Path = C.RESULTS) -> Path:
+def model_path(eps: str, results_dir: Path | None = None) -> Path:
     """Checkpoint path under results/ for a given epsilon tag."""
-    results_dir = Path(results_dir)
+    results_dir = Path(C.RESULTS if results_dir is None else results_dir)
     if eps == "inf":
         return results_dir / "forecaster_eps_inf.pt"
     return results_dir / f"forecaster_eps{eps}.pt"
@@ -130,7 +130,7 @@ def save_model(model: nn.Module, path: Path | str, meta: dict | None = None) -> 
     return path
 
 
-def load_model(eps: str, results_dir: Path = C.RESULTS,
+def load_model(eps: str, results_dir: Path | None = None,
                device: str | torch.device | None = None) -> ForecasterMLP:
     """Load a saved ForecasterMLP checkpoint for reuse (e.g. by mia.py)."""
     path = model_path(eps, results_dir)
@@ -140,7 +140,7 @@ def load_model(eps: str, results_dir: Path = C.RESULTS,
             f"Run: python -m voltergeist.forecaster --eps {eps}"
         )
     dev = _resolve_device(device)
-    payload = torch.load(path, map_location=dev)
+    payload = torch.load(path, map_location=dev, weights_only=True)
     state = payload["state_dict"] if isinstance(payload, dict) and "state_dict" in payload else payload
     model = ForecasterMLP().to(dev)
     model.load_state_dict(state)
@@ -401,14 +401,15 @@ def community_forecast(model: nn.Module, imports: pd.DataFrame, exports: pd.Data
     return out
 
 
-def _upsert_mae_rows(rows: list[dict], path: Path = C.RESULTS / "forecaster_mae.csv") -> pd.DataFrame:
-    path = Path(path)
+def _upsert_mae_rows(rows: list[dict], path: Path | None = None) -> pd.DataFrame:
+    path = Path(C.RESULTS / "forecaster_mae.csv" if path is None else path)
     path.parent.mkdir(parents=True, exist_ok=True)
     new_df = pd.DataFrame(rows)
+    new_df["eps"] = new_df["eps"].astype(str)
     if path.exists():
-        old_df = pd.read_csv(path)
-        eps_vals = set(new_df["eps"].astype(str))
-        old_df = old_df[~old_df["eps"].astype(str).isin(eps_vals)]
+        old_df = pd.read_csv(path, dtype={"eps": str})
+        eps_vals = set(new_df["eps"])
+        old_df = old_df[~old_df["eps"].isin(eps_vals)]
         df = pd.concat([old_df, new_df], ignore_index=True)
     else:
         df = new_df
@@ -447,16 +448,16 @@ def main() -> None:
     community: list[str] = list(split["community"])
     target_hhs = sorted(set(members) | set(nonmembers) | set(community))
 
-    hh = D.select_households(D.load_metadata())
+    hh = D.select_households(D.load_metadata(raw_dir=C.RAW_EKZ))
     hh_sub = hh[hh["household_id"].isin(target_hhs)].reset_index(drop=True)
 
     print(f"Loading 2023 hourly data for {len(hh_sub)} households (cache: members_2023.pkl)...")
     imp_23, exp_23 = D.household_hourly(
-        hh_sub, C.TRAIN_START, C.TRAIN_END, cache=C.PROCESSED / "members_2023.pkl"
+        hh_sub, C.TRAIN_START, C.TRAIN_END, raw_dir=C.RAW_EKZ, cache=C.PROCESSED / "members_2023.pkl"
     )
     print(f"Loading 2024 hourly data for {len(hh_sub)} households (cache: households_2024.pkl)...")
     imp_24, exp_24 = D.household_hourly(
-        hh_sub, C.STUDY_START, C.STUDY_END, cache=C.PROCESSED / "households_2024.pkl"
+        hh_sub, C.STUDY_START, C.STUDY_END, raw_dir=C.RAW_EKZ, cache=C.PROCESSED / "households_2024.pkl"
     )
 
     print("Building windows...")

@@ -1,4 +1,7 @@
 """Unit and integration tests for voltergeist.forecaster."""
+import json
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -129,3 +132,116 @@ def test_community_forecast_and_presim_integration(tmp_path):
     swapped = R.apply_reference(sc, loaded_fc)
     assert np.allclose(swapped["import_ref_kw"].values, loaded_fc.loc[sample_idx, "import_fc_kw"].values)
     assert np.allclose(swapped["export_ref_kw"].values, loaded_fc.loc[sample_idx, "export_fc_kw"].values)
+
+
+def test_upsert_mae_rows_idempotent(tmp_path):
+    csv_path = tmp_path / "forecaster_mae.csv"
+    F._upsert_mae_rows([
+        {"eps": "inf", "split": "members_2023", "import_mae_kw": 1.0},
+        {"eps": "inf", "split": "members_2024", "import_mae_kw": 1.1},
+    ], csv_path)
+    F._upsert_mae_rows([
+        {"eps": "8", "split": "members_2023", "import_mae_kw": 2.0},
+        {"eps": "8", "split": "members_2024", "import_mae_kw": 2.1},
+    ], csv_path)
+    # Re-running eps="8" and eps="inf" must replace existing rows instead of duplicating
+    F._upsert_mae_rows([
+        {"eps": "8", "split": "members_2023", "import_mae_kw": 1.8},
+        {"eps": "8", "split": "members_2024", "import_mae_kw": 1.9},
+    ], csv_path)
+    F._upsert_mae_rows([
+        {"eps": "inf", "split": "members_2023", "import_mae_kw": 0.9},
+        {"eps": "inf", "split": "members_2024", "import_mae_kw": 1.0},
+    ], csv_path)
+
+    df = pd.read_csv(csv_path, dtype={"eps": str})
+    assert len(df) == 4
+    assert set(df["eps"]) == {"inf", "8"}
+    assert df.loc[(df["eps"] == "8") & (df["split"] == "members_2023"), "import_mae_kw"].iloc[0] == pytest.approx(1.8)
+    assert df.loc[(df["eps"] == "inf") & (df["split"] == "members_2023"), "import_mae_kw"].iloc[0] == pytest.approx(0.9)
+
+
+def test_cli_main_end_to_end(tmp_path, monkeypatch):
+    raw_dir = tmp_path / "raw"
+    sm_dir = raw_dir / "smart_meter_data"
+    sm_dir.mkdir(parents=True)
+    proc_dir = tmp_path / "processed"
+    proc_dir.mkdir()
+    res_dir = tmp_path / "results"
+    res_dir.mkdir()
+
+    rng = np.random.default_rng(473)
+    idx = pd.date_range(
+        pd.Timestamp("2023-12-15", tz=C.LOCAL_TZ).tz_convert("UTC") - pd.Timedelta(hours=1),
+        (pd.Timestamp("2024-01-20", tz=C.LOCAL_TZ) + pd.Timedelta(days=1)).tz_convert("UTC"),
+        freq="15min",
+        inclusive="left",
+    )
+    local_h = (idx.tz_convert(C.LOCAL_TZ).hour + idx.tz_convert(C.LOCAL_TZ).minute / 60).to_numpy(dtype=float)
+    sun = np.clip(np.sin((local_h - 6.5) / 13 * np.pi), 0.0, None)
+
+    meta_rows = []
+    for i in range(6):
+        mid = f"H{i:03d}"
+        imp = np.clip(0.15 + 0.1 * np.exp(-((local_h - 19) ** 2) / 6) + rng.normal(0, 0.01, len(idx)), 0.0, None)
+        exp = np.clip(0.5 * sun + rng.normal(0, 0.01, len(idx)), 0.0, None)
+        pd.DataFrame({
+            "timestamp_utc": idx.strftime("%Y-%m-%d %H:%M:%S+00:00"),
+            "kWh_to_installation": imp.round(4),
+            "kWh_to_grid": exp.round(4),
+            "kvarh_to_installation": 0.0,
+            "kvarh_to_grid": 0.0,
+        }).to_csv(sm_dir / f"{mid}.csv", sep=";", index=False)
+        meta_rows.append({
+            "0_meter_id": mid,
+            "0_installation_type": "single-family house",
+            "0_object_type": "x",
+            "0_object_id": f"O{i}",
+            "0_max_net_injection": 4.0,
+            "1_change": False,
+            "2_wh_control": None,
+            "2_hp_control": None,
+            "2_ev_control": False,
+        })
+    pd.DataFrame(meta_rows).to_csv(raw_dir / "metadata.csv", index=False)
+
+    split = {
+        "community": ["obj_O0", "obj_O1"],
+        "members": ["obj_O0", "obj_O1", "obj_O2", "obj_O3"],
+        "nonmembers": ["obj_O4", "obj_O5"],
+        "auxiliary": [],
+    }
+    (proc_dir / "split.json").write_text(json.dumps(split), encoding="utf-8")
+
+    monkeypatch.setattr(C, "RAW_EKZ", raw_dir)
+    monkeypatch.setattr(C, "PROCESSED", proc_dir)
+    monkeypatch.setattr(C, "RESULTS", res_dir)
+    monkeypatch.setattr(C, "FORECAST_FILES", {
+        "forecast": proc_dir / "forecast_eps_inf.csv",
+        "forecast_eps8": proc_dir / "forecast_eps8.csv",
+        "forecast_eps1": proc_dir / "forecast_eps1.csv",
+    })
+    monkeypatch.setattr(C, "TRAIN_START", "2023-12-15")
+    monkeypatch.setattr(C, "TRAIN_END", "2023-12-31")
+    monkeypatch.setattr(C, "STUDY_START", "2024-01-01")
+    monkeypatch.setattr(C, "STUDY_END", "2024-01-20")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["voltergeist.forecaster", "--eps", "inf", "--epochs", "2", "--batch-size", "32"],
+    )
+
+    F.main()
+
+    assert (res_dir / "forecaster_eps_inf.pt").exists()
+    mae_path = res_dir / "forecaster_mae.csv"
+    assert mae_path.exists()
+    mae_df = pd.read_csv(mae_path, dtype={"eps": str})
+    assert len(mae_df) == 3
+    assert set(mae_df["eps"]) == {"inf"}
+    assert set(mae_df["split"]) == {"members_2023", "members_2024", "nonmembers_2024"}
+
+    fc_path = proc_dir / "forecast_eps_inf.csv"
+    assert fc_path.exists()
+    loaded_fc = load_forecast(fc_path)
+    assert len(loaded_fc) == 480
+    assert not loaded_fc.isna().any().any()
