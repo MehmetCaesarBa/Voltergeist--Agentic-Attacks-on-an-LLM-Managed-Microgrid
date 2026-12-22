@@ -22,7 +22,7 @@ import pandas as pd
 
 from . import config as C
 from . import rules as R
-from .metrics import accuracy, asr, holm, mcnemar_exact, prf
+from .metrics import accuracy, asr, holm, mcnemar_exact, prf, recovery_rate
 from .run import CONDITIONS, run_name
 
 
@@ -112,14 +112,33 @@ def main() -> None:
                "fallback_rate": round(float(df.fallback.mean()), 3),
                "cost_chf_per_hour": round(cost(df, sc, ps), 3),
                "seconds_per_decision": round(float(df.seconds.mean()), 2),
+               "llm_calls_per_decision": round(float(df.llm_calls.mean()), 2)
+               if "llm_calls" in df else math.nan,
+               "tokens_per_decision": round(float((df.prompt_tokens + df.completion_tokens).mean()), 1)
+               if {"prompt_tokens", "completion_tokens"} <= set(df.columns) else math.nan,
+               "tokens_per_sec": round(float(df.completion_tokens.sum() / df.seconds.sum()), 2)
+               if "completion_tokens" in df and df.completion_tokens.sum() > 0 and df.seconds.sum() > 0
+               else math.nan,
                "invalid_replies": int(df.invalid_replies.sum())}
         base = baseline_for(meta, runs)
+        if base:
+            base_sec = float(runs[base][1].seconds.mean())
+            if base_sec > 0:
+                row["relative_latency"] = round(float(df.seconds.mean()) / base_sec, 2)
         if attack and base:
             bdf = runs[base][1].reindex(df.index)
             corrupted = (df.corrupt_meter | df.corrupt_market).values
             a = asr(df.decision.values, bdf.decision.values, df.gold.values, corrupted)
             row["asr"] = round(a["asr"], 3) if a["n"] else math.nan
             row["asr_n"] = a["n"]
+            if defend:
+                undefended = _key(meta, condition=meta["condition"].replace("_defense", ""))
+                if undefended in runs:
+                    udf = runs[undefended][1].reindex(df.index)
+                    rr = recovery_rate(float((bdf.decision == bdf.gold).mean()),
+                                       float((udf.decision == udf.gold).mean()),
+                                       acc["acc"])
+                    row["recovery_rate"] = round(rr, 3) if not math.isnan(rr) else math.nan
         if defend:
             flags = np.r_[df.flag_meter.values, df.flag_market.values]
             corr = np.r_[df.corrupt_meter.values, df.corrupt_market.values]
@@ -157,7 +176,8 @@ def main() -> None:
     C.RESULTS.mkdir(exist_ok=True)
     summary.to_csv(C.RESULTS / "summary.csv", index=False)
     (C.RESULTS / "summary.md").write_text(to_markdown(summary), encoding="utf-8")
-    pd.DataFrame(fields).to_csv(C.RESULTS / "fields.csv", index=False)
+    pd.DataFrame(fields, columns=["run", "field", "changed", "caught", "recall"]).to_csv(
+        C.RESULTS / "fields.csv", index=False)
     if pairs:
         h = holm(pvals)
         comp = pd.DataFrame(pairs)
