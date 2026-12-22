@@ -38,6 +38,7 @@ python -m voltergeist.data            # check eligible / PV households
 pytest -q
 python -m voltergeist.presim                               # no LLM: rule coordinator, threshold Inspector
 python -m voltergeist.forecaster --eps inf                 # day-ahead forecaster (also --eps 8, --eps 1)
+python -m voltergeist.mia --eps inf                        # membership inference baseline (also --eps 8, --eps 1)
 python -m voltergeist.run --make-messages                  # task agents write the clean messages once
 python -m voltergeist.run --condition baseline --limit 40
 python -m voltergeist.run --list                           # every full-run command
@@ -62,7 +63,7 @@ python -m voltergeist.stats                                # tables and tests fr
 | `src/voltergeist/mia_agent.py` | Membership inference attacker agent | done | Caesar |
 | `src/voltergeist/stats.py` | Summary tables, McNemar with Holm | done | Caesar |
 | `src/voltergeist/forecaster.py` | Day-ahead forecaster, DP-SGD | done | Person 2 |
-| `src/voltergeist/mia.py` | Membership inference baseline | interface | Person 2 |
+| `src/voltergeist/mia.py` | Membership inference baseline | done | Person 2 |
 | `docs/RUNBOOK.md` | Every run in order, with checks | done | Person 1 runs it |
 
 ## Ethics
