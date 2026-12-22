@@ -49,9 +49,10 @@ We also tried another model, `qwen3:8b`. This was only practice, so **please do 
 | Model | No cheater | With a cheater | Time per answer |
 |---|---|---|---|
 | `llama3.1:8b` (used now) | 50% | 45% | 0.6 seconds |
-| `qwen3:8b` (practice only) | 100% | 87.5% | 6.9 seconds |
+| `qwen3:8b`, thinking on (practice only) | 100% | 87.5% | 6.9 seconds |
+| `qwen3:8b`, thinking off (practice only) | 85% | not tested | 0.7 seconds |
 
-`qwen3:8b` is much better but about 11 times slower, because it "thinks out loud" before it answers. The code asks it not to (`/no_think`), but on our computer it still does. Please decide:
+With thinking on, `qwen3:8b` is much better but about 11 times slower, because it "thinks out loud" before it answers. The code asks it not to (`/no_think`), but on our computer it still does. We turned thinking off with a separate test script: it was fast again, but got 85%, just under the 90% we want. Please decide:
 
 1. Which model do we use?
 2. If it is `qwen3:8b`, is thinking allowed? The plan says thinking off.
