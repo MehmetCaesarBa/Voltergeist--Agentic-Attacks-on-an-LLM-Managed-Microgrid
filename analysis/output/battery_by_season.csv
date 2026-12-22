@@ -1,0 +1,6 @@
+,mean_soc_pct,hours_full_share,hours_below_30_share,charged_kwh_per_day,discharged_kwh_per_day,surplus_stored_share,deficit_served_share,charge_hours,discharge_hours
+Winter (DJF),19.1651,0.0421,0.8910,24.4028,24.7026,0.4952,0.0186,119.0000,67.0000
+Spring (MAM),45.8161,0.2447,0.5700,72.3874,72.2637,0.1338,0.1334,286.0000,300.0000
+Summer (JJA),64.6694,0.4189,0.2894,73.1027,72.9771,0.0813,0.3304,301.0000,429.0000
+Autumn (SON),45.9802,0.2796,0.5455,41.6396,41.9291,0.1883,0.0560,196.0000,143.0000
+Year,43.9697,0.2468,0.5732,52.9882,53.0721,0.1235,0.0750,902.0000,939.0000

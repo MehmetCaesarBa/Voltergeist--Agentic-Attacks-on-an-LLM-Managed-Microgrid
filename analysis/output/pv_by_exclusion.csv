@@ -1,0 +1,5 @@
+exclude_changed_meters,exclude_pilot_controlled,eligible_households,pv_households
+True,True,1846,37
+True,False,1917,49
+False,True,1853,40
+False,False,1926,52

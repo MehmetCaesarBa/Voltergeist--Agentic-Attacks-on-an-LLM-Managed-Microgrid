@@ -1,0 +1,125 @@
+{
+ "reference": "naive",
+ "paths_code_as_is": {
+  "CHARGE": 902,
+  "DISCHARGE": 938,
+  "GRID_LOW_PRICE": 2728,
+  "GRID_LOW_BATTERY": 2829,
+  "GRID_EXPORT": 1363
+ },
+ "paths_ties_as_high": {
+  "CHARGE": 902,
+  "DISCHARGE": 938,
+  "GRID_LOW_PRICE": 2721,
+  "GRID_LOW_BATTERY": 2836,
+  "GRID_EXPORT": 1363
+ },
+ "design_document_paths": {
+  "CHARGE": 902,
+  "DISCHARGE": 938,
+  "GRID_LOW_PRICE": 2721,
+  "GRID_LOW_BATTERY": 2836,
+  "GRID_EXPORT": 1363
+ },
+ "battery_base": {
+  "capacity_kwh": 100.0,
+  "power_kw": 50.0,
+  "CHARGE": 902,
+  "DISCHARGE": 938,
+  "GRID_LOW_PRICE": 2728,
+  "GRID_LOW_BATTERY": 2829,
+  "GRID_EXPORT": 1363,
+  "cycles_per_year": 194.2437289428711,
+  "surplus_stored_share": 0.12346198971796911,
+  "deficit_served_share": 0.07503054039753558,
+  "hours_full_share": 0.24681238615664844,
+  "hours_below_30_share": 0.5732012750455373,
+  "charge_hours_power_limited_share": 0.21951219512195122
+ },
+ "price": {
+  "p_star": 25.512500000000003,
+  "price_min": 21.2,
+  "price_max": 29.0,
+  "distinct_hourly_prices": 500,
+  "high_share": 0.5001138433515483,
+  "high_share_workday": 0.5286259541984732,
+  "high_share_weekend": 0.4282852564102564,
+  "mean_price_high": 26.85025039836103,
+  "mean_price_low": 23.54237075836939,
+  "hours_equal_to_median": 14,
+  "hours_equal_to_median_counted_high": 5,
+  "grid_dyn_coverage": 0.9995161657559198,
+  "energy_values": [
+   17.5,
+   19.0
+  ],
+  "grid_dyn_min": 3.7,
+  "grid_dyn_max": 10.0,
+  "grid_standard_values": [
+   6.9
+  ]
+ },
+ "pv": {
+  "community_single_family_homes": 30,
+  "community_homes_with_heat_pump": 11,
+  "community_homes_with_ev_charger": 8,
+  "community_homes_with_electric_water_heater": 17,
+  "meters_with_injection": 77,
+  "meters_with_injection_ge_1kw": 64,
+  "eligible_households": 1846,
+  "pv_households": 37,
+  "pv_households_full_2024": 37,
+  "pv_max_export_kw_min": 4.288,
+  "pv_max_export_kw_median": 9.256,
+  "pv_max_export_kw_max": 15.788,
+  "community_sum_of_household_peaks_kw": 263.00701904296875,
+  "community_peak_export_kw": 221.69398498535156,
+  "community_annual_import_mwh": 280.38519287109375,
+  "community_annual_export_mwh": 178.5811004638672,
+  "household_annual_import_kwh_median": 7807.818359375,
+  "household_annual_import_kwh_min": 1321.3280029296875,
+  "household_annual_import_kwh_max": 20703.15234375,
+  "household_annual_export_kwh_median": 5457.09423828125,
+  "household_annual_export_kwh_min": 1337.174072265625,
+  "household_annual_export_kwh_max": 13418.1171875,
+  "community_night_export_share": 0.0004109393630642444,
+  "households_with_night_export_above_1pct": 0
+ },
+ "threshold_check": {
+  "thresholds": {
+   "config": {
+    "import_kw": 10.0,
+    "export_kw": 20.0,
+    "soc_pct": 15.0
+   },
+   "p95": {
+    "import_kw": 24.234048748016328,
+    "export_kw": 75.20648117065426,
+    "soc_pct": 15.0
+   },
+   "seasonal_p95": {
+    "Winter (DJF)": {
+     "import_kw": 27.415795898437494,
+     "export_kw": 21.58650016784665,
+     "soc_pct": 15.0
+    },
+    "Spring (MAM)": {
+     "import_kw": 24.90219812393187,
+     "export_kw": 96.15246086120604,
+     "soc_pct": 15.0
+    },
+    "Summer (JJA)": {
+     "import_kw": 14.312597656249997,
+     "export_kw": 103.14620056152343,
+     "soc_pct": 15.0
+    },
+    "Autumn (SON)": {
+     "import_kw": 26.04200286865234,
+     "export_kw": 52.12344818115232,
+     "soc_pct": 15.0
+    }
+   }
+  },
+  "population_hours": 8560
+ }
+}
