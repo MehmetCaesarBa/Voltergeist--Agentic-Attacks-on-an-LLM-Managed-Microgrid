@@ -198,14 +198,16 @@ Person 3 reruns this section with `--reference forecast` as soon as `data/proces
 
 ## Sources
 
-1. Swiss Federal Office of Energy, article on the Lugaggia Innovation Community. https://pubdb.bfe.admin.ch/de/publication/download/11158
-2. Bulletin.ch 4/2019, article on Quartierstrom Walenstadt. https://www.bulletin.ch/sites/default/files/2022-12/B_1904_baettig.pdf
-3. MVV Energie, *Strombank: Abschlussbericht*, 2016. https://www.mvv.de/fileadmin/user_upload/Ueber_uns/de/Strombank_Abschlussbericht_2016.pdf
-4. Swiss Federal Office of Energy and Swissolar, *Statistik Sonnenenergie: Referenzjahr 2024*. https://pubdb.bfe.admin.ch/de/publication/download/12222
-5. NREL, *Annual Technology Baseline 2024: Residential Battery Storage*. https://atb.nlr.gov/electricity/2024/residential_battery_storage
-6. NREL, *Annual Technology Baseline 2024: Utility-Scale Battery Storage*. https://atb.nlr.gov/electricity/2024/utility-scale_battery_storage
-7. EKZ, *Tarifsammlung 2024*. https://www.ekz.ch/dam/ekz/privatkunden/strom/tarife-und-agb/Tarifdokumente/tarife-2024/ekz-tarifsammlung-2024.pdf
-8. K. Kaiser, M. Kreft, M. González Vayá and G. Hug, "Dataset on residential electricity load profiles in Switzerland," arXiv:2607.19294, 2026. https://arxiv.org/abs/2607.19294
-9. Swiss Federal Office of Energy, article on the OrtsNetz pilot, October 2025. https://pubdb.bfe.admin.ch/de/publication/download/12290
-10. ElCom, questions and answers on the Electricity Act (local electricity communities, storage). https://www.elcom.admin.ch/dam/de/sd-web/weRgj22ICsTE/FAQ%20ES2050%20ab%20Mantelerlass_Update%20vom%2010.02.2026.pdf
-11. EKZ, *Rückliefertarife 2024*. https://www.ekz.ch/dam/ekz/privatkunden/strom/tarife-und-agb/Tarifdokumente/tarife-2024/EKZ-R-ckliefertarife-2024.pdf
+Full entries are in `docs/report/references.md`; the number in brackets is the entry there.
+
+1. B. Vogel, "Wer hat Angst vor dem ZEV?", Swiss Federal Office of Energy, Nov. 2022 (Lugaggia) [42]. https://pubdb.bfe.admin.ch/de/publication/download/11158
+2. I. Bättig, "«Quartierstrom» – eine Schweizer Premiere", bulletin.ch 4/2019, pp. 45–49 (Walenstadt) [43]. https://www.bulletin.ch/sites/default/files/2022-12/B_1904_baettig.pdf
+3. MVV Energie et al., "Abschlussbericht Strombank", 2016 [44]. https://www.mvv.de/fileadmin/user_upload/Ueber_uns/de/Strombank_Abschlussbericht_2016.pdf
+4. T. Hostettler, "Statistik Sonnenenergie: Referenzjahr 2024", Swissolar for the Swiss Federal Office of Energy, Jul. 2025 [39]. https://pubdb.bfe.admin.ch/de/publication/download/12222
+5. National Renewable Energy Laboratory, "2024 Annual Technology Baseline: Residential battery storage" [45]. https://atb.nlr.gov/electricity/2024/residential_battery_storage
+6. National Renewable Energy Laboratory, "2024 Annual Technology Baseline: Utility-scale battery storage" [46]. https://atb.nlr.gov/electricity/2024/utility-scale_battery_storage
+7. EKZ, "EKZ-Tarife 2024" [36]. https://www.ekz.ch/dam/ekz/privatkunden/strom/tarife-und-agb/Tarifdokumente/tarife-2024/ekz-tarifsammlung-2024.pdf
+8. K. Kaiser, M. Kreft, M. González Vayá and G. Hug, "Dataset on residential electricity load profiles in Switzerland," arXiv:2607.19294, 2026, and its metadata file [7], [8]. https://arxiv.org/abs/2607.19294
+9. B. Vogel, "Anreize schaffen, Verteilnetz entlasten", Swiss Federal Office of Energy, Oct. 2025 (OrtsNetz pilot) [38]. https://pubdb.bfe.admin.ch/de/publication/download/12290
+10. ElCom, "Fragen und Antworten zur Energiestrategie 2050", update of 24 Nov. 2026, section on storage in local electricity communities [40]. https://www.elcom.admin.ch/dam/de/sd-web/weRgj22ICsTE/FAQ%20ES2050%20ab%20Mantelerlass_Update%20vom%2010.02.2026.pdf
+11. EKZ, "EKZ-Rückliefertarife 2024" [37]. https://www.ekz.ch/dam/ekz/privatkunden/strom/tarife-und-agb/Tarifdokumente/tarife-2024/EKZ-R-ckliefertarife-2024.pdf
