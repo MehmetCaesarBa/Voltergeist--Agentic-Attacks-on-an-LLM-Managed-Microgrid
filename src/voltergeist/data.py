@@ -175,7 +175,9 @@ def load_tariff(raw_dir: Path = C.RAW_EKZ) -> pd.DataFrame:
     grid = t[C.GRID_PRICE_COL].fillna(t[C.GRID_PRICE_FALLBACK]) if C.GRID_PRICE_COL in t \
         else t[C.GRID_PRICE_FALLBACK]
     price = (t[C.ENERGY_PRICE_COL] + grid).rename("price_rp_kwh")
-    return price.resample("1h").mean().to_frame()
+    # Raw EKZ tariffs have at most 2 decimals, so 4-step hourly means are exact to 4 decimals;
+    # rounding avoids IEEE-754 tie flips at the median across pandas/numpy versions.
+    return price.resample("1h").mean().round(4).to_frame()
 
 
 # ---------------------------------------------------------------- checks

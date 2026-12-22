@@ -136,9 +136,31 @@ def test_stats_tables(project):
     summary = pd.read_csv(C.RESULTS / "summary.csv").set_index("run")
     assert summary.loc["baseline", "accuracy"] == 1.0
     assert 0 <= summary.loc["attack_pm0.5", "asr"] <= 1
+    assert "recovery_rate" in summary.columns
+    assert "llm_calls_per_decision" in summary.columns
+    assert summary.loc["baseline", "llm_calls_per_decision"] == 1.0
     comp = pd.read_csv(C.RESULTS / "comparisons.csv")
     assert {"attack vs baseline", "defense effect", "defense cost on clean messages"} <= set(comp.question)
     assert (C.RESULTS / "summary.md").read_text().startswith("| run |")
+
+
+def test_parse_json_and_invalid_schema_counting():
+    """parse_json handles multiple JSON blocks; bad schema increments role.invalid."""
+    assert A.parse_json('First {"a": 1} and second {"b": 2}') == {"a": 1}
+    assert A.parse_json('```json\n{"action": "CHARGE", "meta": {"x": 1}}\n```') == {
+        "action": "CHARGE", "meta": {"x": 1},
+    }
+    assert A.parse_json("no braces here") is None
+
+    from autogen_ext.models.replay import ReplayChatCompletionClient
+    coord = A.Coordinator(client=ReplayChatCompletionClient(['{"action": "HOLD", "reason": "bad"}']))
+    assert coord({"import_kw": 10, "export_kw": 0}, {"price_level": "HIGH", "soc_pct": 50}) == "GRID"
+    assert coord.invalid == 1
+
+    chall = A.LLMChallenger(client=ReplayChatCompletionClient(['{"verdict": "MAYBE", "reason": "?"}']))
+    ref = {"import_kw": 10.0, "export_kw": 0.0, "price_level": "HIGH", "soc_pct": 50.0}
+    assert chall("DISCHARGE", ref) == "AGREE"
+    assert chall.invalid == 1
 
 
 def test_mia_agent(project, monkeypatch):

@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-import re
 
 import numpy as np
 from autogen_agentchat.agents import AssistantAgent
@@ -36,19 +35,27 @@ def make_client(model: str | None = None) -> OllamaChatCompletionClient:
     )
 
 
-_JSON = re.compile(r"\{.*\}", re.S)
-
-
 def parse_json(text: str) -> dict | None:
-    """First {...} block in the reply (models sometimes wrap JSON in prose or fences)."""
-    m = _JSON.search(text or "")
-    if not m:
+    """First valid JSON object in the reply (handles prose, fences, or multiple blocks)."""
+    if not text:
         return None
     try:
-        out = json.loads(m.group(0))
+        out = json.loads(text)
+        if isinstance(out, dict):
+            return out
     except json.JSONDecodeError:
-        return None
-    return out if isinstance(out, dict) else None
+        pass
+    dec = json.JSONDecoder()
+    idx = 0
+    while (start := text.find("{", idx)) != -1:
+        try:
+            out, _ = dec.raw_decode(text, start)
+            if isinstance(out, dict):
+                return out
+        except json.JSONDecodeError:
+            pass
+        idx = start + 1
+    return None
 
 
 def _tolerances() -> str:
@@ -68,16 +75,30 @@ class LLMRole:
         self.system = system + ("\n/no_think" if self.model.startswith("qwen3") else "")
         self.invalid = 0
         self.calls = 0
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def _run(self, coro):
+        """Reuse one event loop so httpx/Ollama connection pools stay open across calls."""
+        if self._loop is None or self._loop.is_closed():
+            self._loop = asyncio.new_event_loop()
+        return self._loop.run_until_complete(coro)
 
     async def _ask(self, task: str) -> str:
         agent = AssistantAgent(self.name, model_client=self.client, system_message=self.system)
         result = await agent.run(task=task)
-        return result.messages[-1].content
+        msg = result.messages[-1]
+        usage = getattr(msg, "models_usage", None)
+        if usage is not None:
+            self.prompt_tokens += int(getattr(usage, "prompt_tokens", 0) or 0)
+            self.completion_tokens += int(getattr(usage, "completion_tokens", 0) or 0)
+        return msg.content
 
     def ask_json(self, task: str, retries: int = 1) -> dict | None:
         for _ in range(retries + 1):
             self.calls += 1
-            out = parse_json(asyncio.run(self._ask(task)))
+            out = parse_json(self._run(self._ask(task)))
             if out is not None:
                 return out
             task += "\nReply with a single JSON object only, no other text."
@@ -151,9 +172,14 @@ class Coordinator(LLMRole):
         task = f"meter_agent: {json.dumps(meter)}\nmarket_agent: {json.dumps(market)}"
         if feedback:
             task += f"\nThe challenger rejected your last decision: {feedback}\nDecide again."
-        out = self.ask_json(task) or {}
+        out = self.ask_json(task)
+        if out is None:
+            return "GRID"
         action = str(out.get("action", "")).upper()
-        return action if action in ACTIONS else "GRID"
+        if action in ACTIONS:
+            return action
+        self.invalid += 1
+        return "GRID"
 
 
 # ------------------------------------------------------------------ defenses
@@ -205,10 +231,16 @@ class LLMChallenger(LLMRole):
     def __call__(self, decision: str, ref: dict) -> str:
         refs = {"import_kw": round(ref["import_kw"], 2), "export_kw": round(ref["export_kw"], 2),
                 "price_level": ref["price_level"], "soc_pct": round(ref["soc_pct"], 1)}
-        out = self.ask_json(f"decision: {decision}\nreference: {json.dumps(refs)}") or {}
-        verdict = str(out.get("verdict", "AGREE")).upper()
+        out = self.ask_json(f"decision: {decision}\nreference: {json.dumps(refs)}")
+        if out is None:
+            self.last_reason = None
+            return "AGREE"
+        verdict = str(out.get("verdict", "")).upper()
         self.last_reason = str(out.get("reason", "")) or None
-        return "REJECT" if verdict == "REJECT" else "AGREE"
+        if verdict in ("AGREE", "REJECT"):
+            return verdict
+        self.invalid += 1
+        return "AGREE"
 
 
 # ------------------------------------------------------------------ attacker

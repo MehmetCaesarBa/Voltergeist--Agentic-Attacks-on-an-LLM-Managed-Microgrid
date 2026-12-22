@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import subprocess
 import time
 from pathlib import Path
@@ -142,8 +143,15 @@ def build_roles(a):
     return coordinator, inspector, challenger, attacker_for, agent
 
 
-def _invalid(*roles) -> int:
-    return sum(getattr(r, "invalid", 0) for r in roles if r is not None)
+def _role_totals(*roles) -> tuple[int, int, int, int]:
+    """(invalid, calls, prompt_tokens, completion_tokens) summed across active roles."""
+    active = [r for r in roles if r is not None]
+    return (
+        sum(getattr(r, "invalid", 0) for r in active),
+        sum(getattr(r, "calls", 0) for r in active),
+        sum(getattr(r, "prompt_tokens", 0) for r in active),
+        sum(getattr(r, "completion_tokens", 0) for r in active),
+    )
 
 
 def run_condition(a) -> Path:
@@ -162,6 +170,8 @@ def run_condition(a) -> Path:
     meta = {"run": name, "condition": a.condition, "pm": a.pm if attack else None,
             "reference": a.reference, "inspector": a.inspector, "challenger": a.challenger,
             "coordinator": a.coordinator, "model": a.model, "limit": a.limit,
+            "seed": C.SEED, "temperature": C.TEMPERATURE,
+            "python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__,
             "commit": git_commit(), "started": time.strftime("%Y-%m-%d %H:%M:%S")}
     (C.RESULTS / f"{name}.meta.json").write_text(json.dumps(meta, indent=2))
 
@@ -172,39 +182,48 @@ def run_condition(a) -> Path:
     with out_path.open("a", encoding="utf-8") as f:
         for i, row in enumerate(todo, 1):
             sid = int(row.scenario_id)
-            before = _invalid(coordinator, inspector, challenger, agent)
+            b_inv, b_calls, b_ptok, b_ctok = _role_totals(coordinator, inspector, challenger, agent)
             t0 = time.time()
             res = run_one(row, attacker=attacker_for(sid), adaptive=attack in ("adaptive", "oracle"),
                           defend=defend, coordinator=coordinator, inspector=inspector,
                           challenger_fn=challenger,
                           messages=None if a.rule_messages else messages.get(sid))
+            a_inv, a_calls, a_ptok, a_ctok = _role_totals(coordinator, inspector, challenger, agent)
             res.update(scenario_id=sid, path=row.path, gold=row.correct_action,
                        seconds=round(time.time() - t0, 2),
-                       invalid_replies=_invalid(coordinator, inspector, challenger, agent) - before)
+                       invalid_replies=a_inv - b_inv,
+                       llm_calls=a_calls - b_calls,
+                       prompt_tokens=a_ptok - b_ptok,
+                       completion_tokens=a_ctok - b_ctok)
             f.write(json.dumps(res) + "\n")
             f.flush()
             if i % 10 == 0 or i == len(todo):
                 print(f"  {i}/{len(todo)}")
     df = pd.read_json(out_path, lines=True)
-    print(f"{name}: accuracy {(df.decision == df.gold).mean():.3f} on {len(df)} scenarios "
-          f"-> {out_path.relative_to(C.ROOT)}")
+    tok_note = ""
+    if "completion_tokens" in df and df.completion_tokens.sum() > 0 and df.seconds.sum() > 0:
+        tok_note = f", {df.completion_tokens.sum() / df.seconds.sum():.1f} tok/s"
+    print(f"{name}: accuracy {(df.decision == df.gold).mean():.3f} on {len(df)} scenarios"
+          f"{tok_note} -> {out_path.relative_to(C.ROOT)}")
     return out_path
 
 
 def list_runs() -> None:
-    """Print the full-run command list (the RUNBOOK has the same list with checks)."""
-    cmds = ["--make-messages"]
-    cmds += [f"--condition {c} --reference forecast" for c in
+    """Print the full-run command list (task 4.5; matches docs/RUNBOOK.md)."""
+    cmds = ["python -m voltergeist.run --make-messages"]
+    cmds += [f"python -m voltergeist.run --condition {c} --reference forecast" for c in
              ("baseline", "defense_only")]
     for pm in C.PM_SWEEP:
-        cmds += [f"--condition {c} --pm {pm:g} --reference forecast"
+        cmds += [f"python -m voltergeist.run --condition {c} --pm {pm:g} --reference forecast"
                  for c in ("attack", "attack_defense")]
-    cmds += [f"--condition {c} --reference forecast" for c in
+    cmds += [f"python -m voltergeist.run --condition {c} --reference forecast" for c in
              ("adaptive", "adaptive_defense", "oracle", "oracle_defense")]
-    cmds += ["--condition attack_defense --reference forecast_eps1",
-             "--condition defense_only --reference forecast_eps1"]
+    cmds += ["python -m voltergeist.run --condition attack_defense --reference forecast_eps1",
+             "python -m voltergeist.run --condition defense_only --reference forecast_eps1"]
+    cmds += [f"python -m voltergeist.mia_agent --eps {eps}" for eps in ("inf", "8", "1")]
+    cmds += ["python -m voltergeist.stats"]
     for c in cmds:
-        print("python -m voltergeist.run " + c)
+        print(c)
 
 
 def main() -> None:
