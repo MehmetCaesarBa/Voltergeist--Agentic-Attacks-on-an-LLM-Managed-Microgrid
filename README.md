@@ -27,7 +27,7 @@ Raw data is not in the repo. See [`data/README.md`](data/README.md).
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pip install -e .
-ollama pull llama3.1:8b
+ollama pull qwen3:8b
 python scripts/fetch_ekz.py           # ~900 MB from Zenodo
 python -m voltergeist.data            # check eligible / PV households
 ```
