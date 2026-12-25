@@ -88,7 +88,7 @@ def project(ekz_dir, tmp_path, monkeypatch):
 
 def args(**kw):
     base = dict(condition="baseline", pm=0.5, reference="naive", inspector="llm",
-                challenger="llm", coordinator="llm", model="llama3.1:8b", limit=None,
+                challenger="llm", coordinator="llm", model=C.OLLAMA_MODEL, limit=None,
                 rule_messages=False)
     return SimpleNamespace(**{**base, **kw})
 
@@ -161,6 +161,40 @@ def test_parse_json_and_invalid_schema_counting():
     ref = {"import_kw": 10.0, "export_kw": 0.0, "price_level": "HIGH", "soc_pct": 50.0}
     assert chall("DISCHARGE", ref) == "AGREE"
     assert chall.invalid == 1
+
+
+def test_qwen3_think_false_wrapper(monkeypatch):
+    """make_client injects think=False on Ollama AsyncClient.chat() for qwen3 models."""
+    import asyncio
+    seen = {}
+
+    class FakeAsyncClient:
+        async def chat(self, model="", messages=None, think=None, **kw):
+            seen["think"] = think
+            return {"ok": True}
+
+    class FakeOllamaClient:
+        def __init__(self, model, options=None):
+            self.model = model
+            self._client = FakeAsyncClient()
+
+    monkeypatch.setattr(A, "OllamaChatCompletionClient", FakeOllamaClient)
+    c = A.make_client("qwen3:8b", think=False)
+    asyncio.run(c._client.chat(model="qwen3:8b", messages=[]))
+    assert seen["think"] is False
+
+    seen.clear()
+    c_on = A.make_client("qwen3:8b", think=True)
+    asyncio.run(c_on._client.chat(model="qwen3:8b", messages=[]))
+    assert seen["think"] is None
+
+
+def test_model_mismatch_guard(project):
+    """Refuse to mix rows from two different models in the same result file."""
+    RUN.make_messages(R.load_scenarios(), None)
+    RUN.run_condition(args(condition="baseline", model="llama3.1:8b", limit=8))
+    with pytest.raises(SystemExit, match="already contains rows from model"):
+        RUN.run_condition(args(condition="baseline", model="qwen3:8b", limit=8))
 
 
 def test_mia_agent(project, monkeypatch):

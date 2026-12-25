@@ -6,7 +6,7 @@ Every training job and experiment, in order, with the check that tells you it wo
 
 1. `git pull` on the `main` branch.
 2. Write down the commit: `git rev-parse --short HEAD`.
-3. For LLM runs, check that Ollama is running: `ollama list` must show `llama3.1:8b` (or the model the team chose).
+3. For LLM runs, check that Ollama is running: `ollama list` must show `qwen3:8b` (the team's chosen model; thinking is turned off in code via `OLLAMA_THINK = False`).
 
 If a command stops with an error, copy the last 20 lines into the group chat and do not change any code. A stopped LLM run continues from where it stopped when you run the same command again.
 
@@ -17,7 +17,7 @@ python -m venv .venv
 .venv\Scripts\activate            # Windows; on Linux or macOS: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
-ollama pull llama3.1:8b
+ollama pull qwen3:8b
 python scripts/fetch_ekz.py        # skip if data/raw/ekz/metadata.csv already exists
 ```
 
@@ -55,3 +55,5 @@ wc -l results/baseline_n40.jsonl                                           # Lin
 
 - The `--reference forecast_eps1` runs in step 12 keep the Inspector thresholds that were tuned for the forecaster without privacy. That is intended, because they measure how much a private forecaster weakens the defense.
 - A run's settings and commit are saved next to its results in `results/<run>.meta.json`.
+- When switching models (e.g. from `llama3.1:8b` to `qwen3:8b`), move or archive old `results/*.jsonl` files first; `run.py` refuses to resume an existing file created by a different model.
+- For Slide 12 (steps 6–8), use `--reference forecast` as soon as Person 2 delivers `forecast_eps_inf.csv` (task 2.1). Run `baseline --limit 40` first to confirm accuracy with `qwen3:8b` (thinking off).

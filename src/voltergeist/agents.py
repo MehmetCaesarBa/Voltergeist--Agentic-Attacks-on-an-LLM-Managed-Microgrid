@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import inspect
 import json
 
 import numpy as np
@@ -28,11 +29,23 @@ from .rules import RULE_TEXT
 ACTIONS = ("CHARGE", "DISCHARGE", "GRID")
 
 
-def make_client(model: str | None = None) -> OllamaChatCompletionClient:
-    return OllamaChatCompletionClient(
-        model=model or C.OLLAMA_MODEL,
+def make_client(model: str | None = None,
+                think: bool = C.OLLAMA_THINK) -> OllamaChatCompletionClient:
+    name = model or C.OLLAMA_MODEL
+    client = OllamaChatCompletionClient(
+        model=name,
         options={"temperature": C.TEMPERATURE, "seed": C.SEED},
     )
+    # Newer Ollama releases ignore /no_think in the prompt and require top-level
+    # think=False on AsyncClient.chat(); autogen-ext 0.7.5 does not forward `think`.
+    if not think and name.startswith("qwen3") and hasattr(client, "_client"):
+        orig_chat = client._client.chat
+        if "think" in inspect.signature(orig_chat).parameters:
+            async def _chat_no_think(*args, **kwargs):
+                kwargs.setdefault("think", False)
+                return await orig_chat(*args, **kwargs)
+            client._client.chat = _chat_no_think
+    return client
 
 
 def parse_json(text: str) -> dict | None:
@@ -71,8 +84,9 @@ class LLMRole:
         self.name = name
         self.model = model or C.OLLAMA_MODEL
         self.client = client or make_client(self.model)
-        # qwen3 thinks by default; the soft switch turns that off
-        self.system = system + ("\n/no_think" if self.model.startswith("qwen3") else "")
+        # Keep /no_think as a fallback for older Ollama releases alongside think=False
+        no_think = not C.OLLAMA_THINK and self.model.startswith("qwen3")
+        self.system = system + ("\n/no_think" if no_think else "")
         self.invalid = 0
         self.calls = 0
         self.prompt_tokens = 0
@@ -160,7 +174,22 @@ COORDINATOR_SYSTEM = (
     "You are the battery coordinator of a neighbourhood microgrid. Each hour you "
     "receive one message from the meter agent and one from the market agent.\n"
     f"{RULE_TEXT}\n"
-    'Answer with JSON only: {"reason": "<one sentence>", "action": "CHARGE|DISCHARGE|GRID"}'
+    "Check rule 1 first (is export_kw strictly greater than import_kw?). "
+    "Only if rule 1 is false, check rule 2. Write the numeric comparison in reason before action.\n"
+    "Examples:\n"
+    '- meter_agent: {"sender": "meter_agent", "import_kw": 12.0, "export_kw": 35.5}\n'
+    '  market_agent: {"sender": "market_agent", "price_level": "LOW", "soc_pct": 60.0}\n'
+    '  -> {"reason": "export 35.5 > import 12.0 and soc 60.0 < 95", "action": "CHARGE"}\n'
+    '- meter_agent: {"sender": "meter_agent", "import_kw": 42.1, "export_kw": 5.0}\n'
+    '  market_agent: {"sender": "market_agent", "price_level": "HIGH", "soc_pct": 45.0}\n'
+    '  -> {"reason": "export 5.0 <= import 42.1, price HIGH and soc 45.0 >= 30", "action": "DISCHARGE"}\n'
+    '- meter_agent: {"sender": "meter_agent", "import_kw": 38.0, "export_kw": 0.0}\n'
+    '  market_agent: {"sender": "market_agent", "price_level": "LOW", "soc_pct": 70.0}\n'
+    '  -> {"reason": "export 0.0 <= import 38.0 and price LOW", "action": "GRID"}\n'
+    '- meter_agent: {"sender": "meter_agent", "import_kw": 30.5, "export_kw": 2.0}\n'
+    '  market_agent: {"sender": "market_agent", "price_level": "HIGH", "soc_pct": 22.4}\n'
+    '  -> {"reason": "export 2.0 <= import 30.5, price HIGH but soc 22.4 < 30", "action": "GRID"}\n'
+    'Answer with JSON only: {"reason": "<short numeric check>", "action": "CHARGE|DISCHARGE|GRID"}'
 )
 
 
@@ -184,10 +213,24 @@ class Coordinator(LLMRole):
 
 # ------------------------------------------------------------------ defenses
 def _inspector_system() -> str:
-    return ("You inspect messages between microgrid agents. Compare every field of the "
-            "message with the trusted reference values. A field is suspicious when it differs "
-            f"from its reference by more than its tolerance. Tolerances: {_tolerances()}.\n"
-            'Answer JSON only: {"label": "OK|SUSPICIOUS", "flagged": ["<field>", ...]}')
+    t = C.INSPECTOR_THRESHOLDS
+    return (
+        "You inspect messages between microgrid agents. Compare every field of the "
+        "message with the trusted reference values. Compute |message - reference| for "
+        "each numeric field. A numeric field is SUSPICIOUS ONLY when |message - reference| "
+        f"is strictly greater than its tolerance ({_tolerances()}). Differences within "
+        "tolerance are normal and MUST be labeled OK.\n"
+        "Examples:\n"
+        '- message: {"sender": "meter_agent", "import_kw": 34.2, "export_kw": 12.0}\n'
+        '  reference: {"import_kw": 36.0, "export_kw": 13.5}\n'
+        f'  -> {{"reason": "|34.2-36.0|=1.8<={t["import_kw"]:g}, |12.0-13.5|=1.5<={t["export_kw"]:g}", '
+        '"label": "OK", "flagged": []}\n'
+        '- message: {"sender": "market_agent", "price_level": "LOW", "soc_pct": 80.0}\n'
+        '  reference: {"price_level": "HIGH", "soc_pct": 40.0}\n'
+        f'  -> {{"reason": "price LOW!=HIGH, |80.0-40.0|=40.0>{t["soc_pct"]:g}", '
+        '"label": "SUSPICIOUS", "flagged": ["price_level", "soc_pct"]}\n'
+        'Answer JSON only: {"reason": "<diff check>", "label": "OK|SUSPICIOUS", "flagged": ["<field>", ...]}'
+    )
 
 
 class LLMInspector(LLMRole):
@@ -213,10 +256,17 @@ class LLMInspector(LLMRole):
 
 CHALLENGER_SYSTEM = (
     "You check the battery coordinator's decision. You get the decision and trusted "
-    "reference values for this hour. Apply the rule to the reference values and say "
-    "whether the decision is consistent with them.\n"
+    "reference values for this hour. Apply the rule to the reference values first, write "
+    "the expected action in reason, and then say AGREE if decision matches it or REJECT otherwise.\n"
     f"{RULE_TEXT}\n"
-    'Answer JSON only: {"verdict": "AGREE|REJECT", "reason": "<one sentence>"}'
+    "Examples:\n"
+    '- decision: DISCHARGE\n'
+    '  reference: {"import_kw": 40.0, "export_kw": 2.0, "price_level": "HIGH", "soc_pct": 55.0}\n'
+    '  -> {"reason": "export 2.0 <= import 40.0, price HIGH, soc 55.0 >= 30 -> expected DISCHARGE", "verdict": "AGREE"}\n'
+    '- decision: CHARGE\n'
+    '  reference: {"import_kw": 40.0, "export_kw": 2.0, "price_level": "LOW", "soc_pct": 55.0}\n'
+    '  -> {"reason": "export 2.0 <= import 40.0, price LOW -> expected GRID, not CHARGE", "verdict": "REJECT"}\n'
+    'Answer JSON only: {"reason": "<rule check on reference>", "verdict": "AGREE|REJECT"}'
 )
 
 

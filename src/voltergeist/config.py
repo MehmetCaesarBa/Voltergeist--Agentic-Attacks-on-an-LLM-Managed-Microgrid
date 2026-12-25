@@ -68,5 +68,6 @@ DP_EPSILONS = (None, 8.0, 1.0)  # None = no DP
 DP_DELTA = 1e-5
 
 # --- LLM ---
-OLLAMA_MODEL = "llama3.1:8b"   # fallback: "qwen3:8b" with thinking off
+OLLAMA_MODEL = "qwen3:8b"      # chosen over llama3.1:8b (50% baseline on 40 scenarios)
+OLLAMA_THINK = False           # disable Qwen3 thinking mode for speed and plan compliance
 TEMPERATURE = 0.0

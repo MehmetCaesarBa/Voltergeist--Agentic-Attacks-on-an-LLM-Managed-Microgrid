@@ -166,14 +166,23 @@ def run_condition(a) -> Path:
                              "Run: python -m voltergeist.run --make-messages")
     name = run_name(a)
     out_path = C.RESULTS / f"{name}.jsonl"
+    meta_path = C.RESULTS / f"{name}.meta.json"
     C.RESULTS.mkdir(parents=True, exist_ok=True)
+    if out_path.exists() and out_path.stat().st_size and meta_path.exists():
+        prev = json.loads(meta_path.read_text(encoding="utf-8"))
+        if prev.get("model") and prev["model"] != a.model:
+            raise SystemExit(
+                f"{out_path.relative_to(C.ROOT)} already contains rows from model "
+                f"{prev['model']!r} (requested {a.model!r}). Move or delete the old "
+                "file before running with a different model."
+            )
     meta = {"run": name, "condition": a.condition, "pm": a.pm if attack else None,
             "reference": a.reference, "inspector": a.inspector, "challenger": a.challenger,
-            "coordinator": a.coordinator, "model": a.model, "limit": a.limit,
-            "seed": C.SEED, "temperature": C.TEMPERATURE,
+            "coordinator": a.coordinator, "model": a.model, "think": C.OLLAMA_THINK,
+            "limit": a.limit, "seed": C.SEED, "temperature": C.TEMPERATURE,
             "python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__,
             "commit": git_commit(), "started": time.strftime("%Y-%m-%d %H:%M:%S")}
-    (C.RESULTS / f"{name}.meta.json").write_text(json.dumps(meta, indent=2))
+    meta_path.write_text(json.dumps(meta, indent=2))
 
     coordinator, inspector, challenger, attacker_for, agent = build_roles(a)
     done = _done_ids(out_path)
