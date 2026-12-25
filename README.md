@@ -47,6 +47,29 @@ python -m voltergeist.stats                                # tables and tests fr
 
 [`docs/RUNBOOK.md`](docs/RUNBOOK.md) has every step in order with its check.
 
+## Results so far
+
+Official runs by Person 1 on 26 December 2026, commit `d4b743b`, model `qwen3:8b` with thinking off.
+
+| Step | Result |
+|---|---|
+| `pytest -q` | 22 passed |
+| `run --make-messages` | 200 scenarios; meter agent 100.0% exact, market agent 100.0% exact |
+| `run --condition baseline --limit 40` | accuracy 0.950 (38/40, 95% CI about 0.84 to 0.99), 43.0 tok/s |
+| `forecaster --eps inf` | `forecast_eps_inf.csv` with 8,784 hours and no missing values |
+
+Both baseline errors (scenarios 15 and 51) have a HIGH price and a battery at about 95%: the correct action is `DISCHARGE`, but the model answered `GRID`.
+
+Forecaster error without differential privacy (overall MAE per household, kW), compared with the naive "same hour yesterday" forecast:
+
+| Evaluation set | Forecaster | Naive |
+|---|---|---|
+| Members 2023 (training data) | 0.103 | 0.142 |
+| Members 2024 | 0.134 | 0.164 |
+| Non-members 2024 | 0.122 | 0.148 |
+
+For export alone, the 2024 per-household error is slightly worse than naive.
+
 ## Layout
 
 | Path | What | Status | Owner |
