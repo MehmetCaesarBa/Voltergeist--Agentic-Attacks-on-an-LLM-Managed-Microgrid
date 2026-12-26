@@ -85,6 +85,11 @@ def roc_auc(scores, labels) -> float:
 
 
 def tpr_at_fpr(scores, labels, fpr: float = 0.10) -> float:
+    """Share of members found when at most a share `fpr` of non-members is wrongly accused.
+
+    At low rates this shows whether an attack is sure about any single household, which
+    AUC hides (Carlini et al., arXiv:2112.03570).
+    """
     s, y = np.asarray(scores, float), np.asarray(labels, int)
     thr = np.quantile(s[y == 0], 1 - fpr)
     return float((s[y == 1] > thr).mean())

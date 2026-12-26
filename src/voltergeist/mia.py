@@ -4,11 +4,17 @@ Baseline : loss-threshold attack (Yeom et al. 2018). Score = -forecast error of 
            household; threshold calibrated on auxiliary (known non-member) households
            at a target false positive rate (default 10%).
 Agentic  : src/voltergeist/mia_agent.py reads results/mia_errors_eps<eps>.csv as is.
-Metrics  : metrics.roc_auc, metrics.tpr_at_fpr(fpr=0.10), balanced accuracy.
+Fairness : the community's solar homes are all members, so 32 of 500 members but only 1 of
+           500 non-members has solar panels. The main score therefore uses homes without
+           panels. The same scores over all homes are reported with the prefix all_.
+Relative : household error divided by its "same hour yesterday" error on the same windows,
+           so that large consumers do not look like non-members (prefix rel_).
+Metrics  : TPR at 1% FPR (main), ROC-AUC, TPR at 10% FPR, balanced accuracy.
 Units    : household (main), household-day (secondary).
 CLI      : python -m voltergeist.mia --eps inf|8|1
            writes results/mia_errors_eps<eps>.csv with columns
-             household_id, error, group   (group = member | nonmember | auxiliary)
+             household_id, error, group, naive_error, relative_error, is_pv
+             (group = member | nonmember | auxiliary)
            and upserts one row per eps in results/mia_baseline.csv.
 """
 from __future__ import annotations
@@ -70,6 +76,20 @@ def household_errors(model: nn.Module, imports: pd.DataFrame, exports: pd.DataFr
     return {str(h): float(e) for h, e in means.items()}
 
 
+def naive_window_errors(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Per-window mean absolute error of the "same hour yesterday" forecast."""
+    look, hor = F.LOOKBACK_HOURS, F.HORIZON_HOURS
+    naive = np.concatenate([X[:, look - hor:look], X[:, 2 * look - hor:2 * look]], axis=1)
+    return np.abs(naive - y).mean(axis=1).astype(np.float64)
+
+
+def naive_household_errors(imports: pd.DataFrame, exports: pd.DataFrame,
+                           households: list[str]) -> dict[str, float]:
+    """Mean "same hour yesterday" error per household, on the windows of household_errors."""
+    X, y, hh_ids, _ = F.make_windows(imports, exports, households)
+    return _group_mean_errors(hh_ids, naive_window_errors(X, y)) if len(X) else {}
+
+
 def loss_threshold_attack(errors: dict[str, float], aux_errors: dict[str, float],
                           fpr: float = 0.10) -> dict[str, float]:
     """Membership score per household (higher = more likely member)."""
@@ -99,8 +119,10 @@ def evaluate_attack(member_errors: dict[str, float], nonmember_errors: dict[str,
     if len(member_ids) == 0 or len(nonmember_ids) == 0:
         auc = float("nan")
         tpr_oracle = float("nan")
+        tpr_1pct = float("nan")
     else:
         auc = float(M.roc_auc(s, y))
+        tpr_1pct = float(M.tpr_at_fpr(s, y, fpr=0.01))
         tpr_oracle = float(M.tpr_at_fpr(s, y, fpr=fpr))
 
     if np.isfinite(thr) and len(member_ids) > 0 and len(nonmember_ids) > 0:
@@ -117,6 +139,7 @@ def evaluate_attack(member_errors: dict[str, float], nonmember_errors: dict[str,
         "n_members": len(member_ids),
         "n_nonmembers": len(nonmember_ids),
         "n_auxiliary": len(aux_errors),
+        "tpr_at_1pct_fpr": tpr_1pct,
         "auc": auc,
         "tpr_at_10pct_fpr": tpr_oracle,
         "aux_threshold_score": thr,
@@ -139,6 +162,26 @@ def evaluate_window_attack(member_win_err: np.ndarray, nonmember_win_err: np.nda
         "day_auc": float(M.roc_auc(s, y)),
         "day_tpr_at_10pct_fpr": float(M.tpr_at_fpr(s, y, fpr=fpr)),
     }
+
+
+def score_errors(err: pd.DataFrame, fpr: float = 0.10) -> dict:
+    """All household-level scores from the error table (one row per household).
+
+    No prefix: homes without solar panels (main). all_: every home. rel_: homes without
+    panels, relative error.
+    """
+    def attack(df: pd.DataFrame, col: str) -> dict:
+        groups = [df[df["group"] == g].set_index("household_id")[col].to_dict()
+                  for g in ("member", "nonmember", "auxiliary")]
+        return evaluate_attack(*groups, fpr=fpr)
+
+    fair = err[~err["is_pv"].astype(bool)]
+    out = attack(fair, "error")
+    keep = ("n_members", "n_nonmembers", "tpr_at_1pct_fpr", "auc", "tpr_at_10pct_fpr")
+    out.update({f"all_{k}": v for k, v in attack(err, "error").items() if k in keep})
+    rel = fair[np.isfinite(fair["relative_error"])]
+    out.update({f"rel_{k}": v for k, v in attack(rel, "relative_error").items() if k in keep[2:]})
+    return out
 
 
 def _upsert_baseline_row(row: dict, path: Path | None = None) -> pd.DataFrame:
@@ -200,6 +243,9 @@ def main() -> None:
     member_err = _group_mean_errors(m_hh, m_win_err)
     nonmember_err = _group_mean_errors(n_hh, n_win_err)
 
+    naive_err = {**naive_household_errors(imp_23, exp_23, members),
+                 **naive_household_errors(imp_23, exp_23, nonmembers)}
+
     aux_err: dict[str, float] = {}
     if auxiliary:
         hh_aux = hh[hh["household_id"].isin(auxiliary)].reset_index(drop=True)
@@ -210,6 +256,7 @@ def main() -> None:
             cache=C.PROCESSED / "auxiliary_2023.pkl",
         )
         aux_err = household_errors(model, imp_aux, exp_aux, auxiliary, batch_size=args.batch_size)
+        naive_err.update(naive_household_errors(imp_aux, exp_aux, auxiliary))
 
     err_rows = (
         [{"household_id": h, "error": e, "group": "member"} for h, e in sorted(member_err.items())]
@@ -218,15 +265,23 @@ def main() -> None:
     )
     C.RESULTS.mkdir(parents=True, exist_ok=True)
     errors_path = C.RESULTS / f"mia_errors_eps{args.eps}.csv"
-    pd.DataFrame(err_rows, columns=["household_id", "error", "group"]).to_csv(errors_path, index=False)
+    err_df = pd.DataFrame(err_rows, columns=["household_id", "error", "group"])
+    err_df["naive_error"] = err_df["household_id"].map(naive_err)
+    err_df["relative_error"] = err_df["error"] / err_df["naive_error"].where(err_df["naive_error"] > 0)
+    err_df["is_pv"] = err_df["household_id"].isin(set(hh.loc[hh["is_pv"], "household_id"].astype(str)))
+    err_df.to_csv(errors_path, index=False)
 
-    hh_metrics = evaluate_attack(member_err, nonmember_err, aux_err, fpr=args.fpr)
-    day_metrics = evaluate_window_attack(m_win_err, n_win_err, fpr=args.fpr)
+    hh_metrics = score_errors(err_df, fpr=args.fpr)
+    no_pv = set(err_df.loc[~err_df["is_pv"], "household_id"])
+    day_metrics = evaluate_window_attack(m_win_err[np.isin(m_hh.astype(str), list(no_pv))],
+                                         n_win_err[np.isin(n_hh.astype(str), list(no_pv))],
+                                         fpr=args.fpr)
     summary_row = {
         "eps": args.eps,
         "n_members": hh_metrics["n_members"],
         "n_nonmembers": hh_metrics["n_nonmembers"],
         "n_auxiliary": hh_metrics["n_auxiliary"],
+        "tpr_at_1pct_fpr": round(hh_metrics["tpr_at_1pct_fpr"], 4),
         "auc": round(hh_metrics["auc"], 4),
         "tpr_at_10pct_fpr": round(hh_metrics["tpr_at_10pct_fpr"], 4),
         "aux_threshold_score": round(hh_metrics["aux_threshold_score"], 5)
@@ -239,6 +294,7 @@ def main() -> None:
         if np.isfinite(hh_metrics["balanced_accuracy"]) else float("nan"),
         "day_auc": round(day_metrics["day_auc"], 4),
         "day_tpr_at_10pct_fpr": round(day_metrics["day_tpr_at_10pct_fpr"], 4),
+        **{k: round(v, 4) for k, v in hh_metrics.items() if k.startswith(("all_", "rel_"))},
     }
     baseline_path = C.RESULTS / "mia_baseline.csv"
     df_sum = _upsert_baseline_row(summary_row, baseline_path)

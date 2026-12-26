@@ -58,7 +58,9 @@ PM_SWEEP = (0.25, 0.5, 1.0)
 SHIFT_RANGE = (0.10, 0.50)  # relative change of a numeric field
 
 # --- Inspector thresholds (absolute); tune with the pre-simulation ---
-INSPECTOR_THRESHOLDS = {"import_kw": 10.0, "export_kw": 20.0, "soc_pct": 15.0}
+# Import and export: 95th percentile of the absolute error of the community forecast without DP,
+# over the 2024 hours outside the 200 scenarios (task 2.2, python -m voltergeist.thresholds).
+INSPECTOR_THRESHOLDS = {"import_kw": 22.6, "export_kw": 65.7, "soc_pct": 15.0}
 SOC_MEASUREMENT_NOISE = 5.0  # +/- points on the reference battery reading
 
 # --- Membership inference split (households) ---

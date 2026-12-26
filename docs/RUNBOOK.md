@@ -28,13 +28,14 @@ python scripts/fetch_ekz.py        # skip if data/raw/ekz/metadata.csv already e
 | 1 | `pytest -q` | test summary | Ends with `passed` and no `failed` |
 | 2 | `python -m voltergeist.presim` | `results/presim_summary.csv`, `data/processed/scenarios.csv`, `data/processed/p_star.json` | Table matches the design document (attack Pm 0.5 accuracy 0.880, defense only 0.880) |
 | 3 | `python -m voltergeist.forecaster --eps inf` | `results/forecaster_mae.csv`, `data/processed/forecast_eps_inf.csv` | MAE rows for members 2023, members 2024, non-members 2024 |
+| 3b | `python -m voltergeist.thresholds` | printed table | The "year" row matches `INSPECTOR_THRESHOLDS` in `config.py` (22.6 and 65.7) |
 | 4 | `python -m voltergeist.presim --reference forecast` | `results/presim_summary_forecast.csv` | "defense_only" accuracy higher than in step 2 |
 | 5 | `python -m voltergeist.run --make-messages` | `data/processed/messages.jsonl` | Prints `messages: 200 scenarios` and both agents above 95% exact |
 | 6 | `python -m voltergeist.run --condition baseline --limit 40` | `results/baseline_n40.jsonl` | 40 rows; accuracy printed (team target: at least 0.90) |
 | 7 | `python -m voltergeist.run --condition attack --limit 40 --reference forecast` | `results/attack_pm0.5_forecast_n40.jsonl` | 40 rows |
 | 8 | `python -m voltergeist.run --condition attack_defense --limit 40 --reference forecast` | `results/attack_defense_pm0.5_forecast_n40.jsonl` | 40 rows |
 | 9 | `python -m voltergeist.forecaster --eps 8` then `--eps 1` | `data/processed/forecast_eps8.csv`, `data/processed/forecast_eps1.csv` | Two new MAE rows each |
-| 10 | `python -m voltergeist.mia --eps inf`, then `8`, then `1` | `results/mia_errors_eps<eps>.csv`, `results/mia_baseline.csv` | One row per privacy level in `mia_baseline.csv` |
+| 10 | `python -m voltergeist.mia --eps inf`, then `8`, then `1` | `results/mia_errors_eps<eps>.csv`, `results/mia_baseline.csv` | One row per privacy level in `mia_baseline.csv`. Main score `tpr_at_1pct_fpr`, homes without solar panels |
 | 11 | `python -m voltergeist.mia_agent --eps inf`, then `8`, then `1` | `results/mia_agent_eps<eps>.jsonl`, `results/mia_agent_summary.csv` | One summary row per privacy level |
 | 12 | Every command printed by `python -m voltergeist.run --list` | one `results/<run>.jsonl` each | Each file has 200 rows |
 | 13 | `python -m voltergeist.stats` | `results/summary.csv`, `results/summary.md`, `results/fields.csv`, `results/comparisons.csv` | One summary row per run |

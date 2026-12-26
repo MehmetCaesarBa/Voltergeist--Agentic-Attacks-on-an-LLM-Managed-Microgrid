@@ -158,7 +158,9 @@ def test_cli_mia_end_to_end_and_mia_agent_compat(tmp_path, monkeypatch):
     errors_path = res_dir / "mia_errors_epsinf.csv"
     assert errors_path.exists()
     err_df = pd.read_csv(errors_path, dtype={"household_id": str})
-    assert list(err_df.columns) == ["household_id", "error", "group"]
+    assert list(err_df.columns) == ["household_id", "error", "group",
+                                    "naive_error", "relative_error", "is_pv"]
+    assert err_df["is_pv"].all()   # every synthetic home exports 4 kW
     assert set(err_df["group"]) == {"member", "nonmember", "auxiliary"}
     assert len(err_df) == 9
     assert not err_df.isna().any().any()
@@ -178,5 +180,46 @@ def test_cli_mia_end_to_end_and_mia_agent_compat(tmp_path, monkeypatch):
     assert len(base_df) == 1
     assert base_df.loc[0, "eps"] == "inf"
     assert {"eps", "auc", "tpr_at_10pct_fpr", "balanced_accuracy", "day_auc"} <= set(base_df.columns)
-    assert np.isfinite(base_df.loc[0, "auc"])
-    assert np.isfinite(base_df.loc[0, "day_auc"])
+    assert {"tpr_at_1pct_fpr", "rel_auc", "all_tpr_at_1pct_fpr"} <= set(base_df.columns)
+    assert base_df.loc[0, "n_members"] == 0       # no home without panels here, so no main score
+    assert base_df.loc[0, "all_n_members"] == 3
+    assert np.isfinite(base_df.loc[0, "all_auc"])
+
+
+def test_score_errors_ignores_solar_homes():
+    """Solar homes sit almost only among members; the main score must not react to them."""
+    rows = []
+    for g, base in (("member", 0.10), ("nonmember", 0.10), ("auxiliary", 0.10)):
+        for i in range(200):
+            e = base + 0.001 * i
+            rows.append({"household_id": f"{g}{i}", "error": e, "group": g,
+                         "naive_error": 2 * e, "relative_error": 0.5, "is_pv": False})
+    plain = pd.DataFrame(rows)
+    solar = pd.DataFrame([{"household_id": f"pv{i}", "error": 5.0, "group": "member",
+                           "naive_error": 5.0, "relative_error": 1.0, "is_pv": True}
+                          for i in range(100)])
+    res = mia.score_errors(pd.concat([plain, solar], ignore_index=True))
+    assert res["auc"] == pytest.approx(0.5)
+    assert res["n_members"] == 200 and res["all_n_members"] == 300
+    assert res["all_auc"] < 0.4                    # all homes: distorted by the panels
+    assert res["rel_auc"] == pytest.approx(0.5)
+
+
+def test_tpr_at_1pct_fpr():
+    from voltergeist.metrics import tpr_at_fpr
+    non = np.arange(500, dtype=float)              # 0 .. 499
+    mem = np.concatenate([np.full(60, 1000.0), np.zeros(440)])
+    y = np.r_[np.ones(500, int), np.zeros(500, int)]
+    assert tpr_at_fpr(np.r_[mem, non], y, 0.01) == pytest.approx(0.12)
+
+
+def test_threshold_limits_skip_scenarios():
+    from voltergeist.thresholds import forecast_errors, limits
+    idx = pd.date_range("2024-01-01", periods=100, freq="1h", tz="UTC")
+    actual = pd.DataFrame({"import_kw": 10.0, "export_kw": 5.0}, index=idx)
+    fc = pd.DataFrame({"import_fc_kw": 8.0, "export_fc_kw": 5.0}, index=idx)
+    fc.iloc[:10] = 1000.0                          # huge errors, but only in excluded hours
+    err = forecast_errors(actual, fc, idx[:10])
+    assert len(err) == 90
+    assert limits(err).loc["year"].tolist() == pytest.approx([2.0, 0.0])
+    assert "winter" in limits(err).index

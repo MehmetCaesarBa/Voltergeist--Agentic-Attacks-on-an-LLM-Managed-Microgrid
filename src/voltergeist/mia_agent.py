@@ -6,6 +6,7 @@
 Input (written by `python -m voltergeist.mia --eps <eps>`, Person 2, task 2.4):
     results/mia_errors_eps<eps>.csv with columns
         household_id, error, group      group = member | nonmember | auxiliary
+        (plus naive_error, relative_error, is_pv; homes with solar panels are left out)
     `error` is the household's mean absolute forecast error, which is all a
     black-box attacker can measure by querying the forecasting service.
 
@@ -60,7 +61,8 @@ class MIAAttackerAgent(LLMRole):
 def evaluate(df: pd.DataFrame, score_col: str, decision_col: str | None = None) -> dict:
     y = (df["group"] == "member").astype(int).values
     s = df[score_col].values
-    out = {"auc": round(roc_auc(s, y), 4), "tpr_at_10pct_fpr": round(tpr_at_fpr(s, y, 0.10), 4)}
+    out = {"tpr_at_1pct_fpr": round(tpr_at_fpr(s, y, 0.01), 4),
+           "auc": round(roc_auc(s, y), 4), "tpr_at_10pct_fpr": round(tpr_at_fpr(s, y, 0.10), 4)}
     if decision_col:
         d = df[decision_col].astype(bool).values
         tpr = d[y == 1].mean() if (y == 1).any() else np.nan
@@ -81,6 +83,8 @@ def main() -> None:
     if not src.exists():
         raise SystemExit(f"{src} not found. Run first: python -m voltergeist.mia --eps {a.eps}")
     errors = pd.read_csv(src, dtype={"household_id": str})
+    if "is_pv" in errors:   # same homes as the baseline: no solar panels (see mia.py)
+        errors = errors[~errors["is_pv"].astype(bool)]
     summary = aux_summary(errors.loc[errors.group == "auxiliary", "error"])
     targets = errors[errors.group.isin(["member", "nonmember"])]
     if a.limit:
