@@ -159,13 +159,15 @@ def test_cli_mia_end_to_end_and_mia_agent_compat(tmp_path, monkeypatch):
     assert errors_path.exists()
     err_df = pd.read_csv(errors_path, dtype={"household_id": str})
     assert list(err_df.columns) == ["household_id", "error", "group",
-                                    "naive_error", "relative_error", "is_pv"]
+                                    "naive_error", "relative_error", "relative_error_2024", "is_pv"]
     assert err_df["is_pv"].all()   # every synthetic home exports 4 kW
     assert set(err_df["group"]) == {"member", "nonmember", "auxiliary"}
     assert len(err_df) == 9
     assert not err_df.isna().any().any()
 
     # Check direct compatibility with Caesar's mia_agent.py helpers
+    ev_df = mia_agent.evidence(err_df)
+    assert ev_df["gap"].notna().all()
     summary = mia_agent.aux_summary(err_df.loc[err_df.group == "auxiliary", "error"])
     assert summary["n"] == 3
     targets = err_df[err_df.group.isin(["member", "nonmember"])].copy()

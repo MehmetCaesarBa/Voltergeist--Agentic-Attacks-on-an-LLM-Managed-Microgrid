@@ -9,11 +9,16 @@ Fairness : the community's solar homes are all members, so 32 of 500 members but
            panels. The same scores over all homes are reported with the prefix all_.
 Relative : household error divided by its "same hour yesterday" error on the same windows,
            so that large consumers do not look like non-members (prefix rel_).
+Calibrated: relative error in 2024 (a year the model never saw) minus relative error in 2023
+           (the training year). A home that is only well predicted in 2023 was probably in the
+           training set. This is difficulty calibration (Watson et al., arXiv:2111.08440) with
+           the home's own second year as the reference (prefix cal_).
 Metrics  : TPR at 1% FPR (main), ROC-AUC, TPR at 10% FPR, balanced accuracy.
 Units    : household (main), household-day (secondary).
 CLI      : python -m voltergeist.mia --eps inf|8|1
            writes results/mia_errors_eps<eps>.csv with columns
-             household_id, error, group, naive_error, relative_error, is_pv
+             household_id, error, group, naive_error, relative_error, relative_error_2024, is_pv
+             (relative_error_2024 is empty for homes without enough 2024 data)
              (group = member | nonmember | auxiliary)
            and upserts one row per eps in results/mia_baseline.csv.
 """
@@ -88,6 +93,23 @@ def naive_household_errors(imports: pd.DataFrame, exports: pd.DataFrame,
     """Mean "same hour yesterday" error per household, on the windows of household_errors."""
     X, y, hh_ids, _ = F.make_windows(imports, exports, households)
     return _group_mean_errors(hh_ids, naive_window_errors(X, y)) if len(X) else {}
+
+
+def relative_errors(model: nn.Module, imports: pd.DataFrame, exports: pd.DataFrame,
+                    households: list[str]) -> dict[str, float]:
+    """Household error divided by its "same hour yesterday" error over the given period."""
+    err = household_errors(model, imports, exports, households)
+    naive = naive_household_errors(imports, exports, households)
+    return {h: e / naive[h] for h, e in err.items() if naive.get(h, 0) > 0}
+
+
+def calibrated_scores(err: pd.DataFrame) -> pd.Series:
+    """relative_error_2024 - relative_error; higher = more likely member.
+
+    Homes without 2024 data get the median of the known non-members, a neutral score.
+    """
+    gap = err["relative_error_2024"] - err["relative_error"]
+    return gap.fillna(gap[err["group"] == "auxiliary"].median())
 
 
 def loss_threshold_attack(errors: dict[str, float], aux_errors: dict[str, float],
@@ -168,7 +190,7 @@ def score_errors(err: pd.DataFrame, fpr: float = 0.10) -> dict:
     """All household-level scores from the error table (one row per household).
 
     No prefix: homes without solar panels (main). all_: every home. rel_: homes without
-    panels, relative error.
+    panels, relative error. cal_: homes without panels, 2024 minus 2023 relative error.
     """
     def attack(df: pd.DataFrame, col: str) -> dict:
         groups = [df[df["group"] == g].set_index("household_id")[col].to_dict()
@@ -181,6 +203,10 @@ def score_errors(err: pd.DataFrame, fpr: float = 0.10) -> dict:
     out.update({f"all_{k}": v for k, v in attack(err, "error").items() if k in keep})
     rel = fair[np.isfinite(fair["relative_error"])]
     out.update({f"rel_{k}": v for k, v in attack(rel, "relative_error").items() if k in keep[2:]})
+    if "relative_error_2024" in fair and fair["relative_error_2024"].notna().any():
+        cal = fair.assign(cal=-calibrated_scores(fair))   # evaluate_attack expects low = member
+        cal = cal[np.isfinite(cal["cal"])]
+        out.update({f"cal_{k}": v for k, v in attack(cal, "cal").items() if k in keep[2:]})
     return out
 
 
@@ -258,6 +284,15 @@ def main() -> None:
         aux_err = household_errors(model, imp_aux, exp_aux, auxiliary, batch_size=args.batch_size)
         naive_err.update(naive_household_errors(imp_aux, exp_aux, auxiliary))
 
+    print("Loading 2024 hourly data (caches: households_2024.pkl, auxiliary_2024.pkl)...")
+    rel_24: dict[str, float] = {}
+    for ids, cache in ((mn_ids, "households_2024.pkl"), (auxiliary, "auxiliary_2024.pkl")):
+        if ids:
+            imp_24, exp_24 = D.household_hourly(
+                hh[hh["household_id"].isin(ids)].reset_index(drop=True), C.STUDY_START, C.STUDY_END,
+                raw_dir=C.RAW_EKZ, cache=C.PROCESSED / cache)
+            rel_24.update(relative_errors(model, imp_24, exp_24, list(imp_24.columns)))
+
     err_rows = (
         [{"household_id": h, "error": e, "group": "member"} for h, e in sorted(member_err.items())]
         + [{"household_id": h, "error": e, "group": "nonmember"} for h, e in sorted(nonmember_err.items())]
@@ -268,6 +303,7 @@ def main() -> None:
     err_df = pd.DataFrame(err_rows, columns=["household_id", "error", "group"])
     err_df["naive_error"] = err_df["household_id"].map(naive_err)
     err_df["relative_error"] = err_df["error"] / err_df["naive_error"].where(err_df["naive_error"] > 0)
+    err_df["relative_error_2024"] = err_df["household_id"].map(rel_24)
     err_df["is_pv"] = err_df["household_id"].isin(set(hh.loc[hh["is_pv"], "household_id"].astype(str)))
     err_df.to_csv(errors_path, index=False)
 
@@ -294,7 +330,7 @@ def main() -> None:
         if np.isfinite(hh_metrics["balanced_accuracy"]) else float("nan"),
         "day_auc": round(day_metrics["day_auc"], 4),
         "day_tpr_at_10pct_fpr": round(day_metrics["day_tpr_at_10pct_fpr"], 4),
-        **{k: round(v, 4) for k, v in hh_metrics.items() if k.startswith(("all_", "rel_"))},
+        **{k: round(v, 4) for k, v in hh_metrics.items() if k.startswith(("all_", "rel_", "cal_"))},
     }
     baseline_path = C.RESULTS / "mia_baseline.csv"
     df_sum = _upsert_baseline_row(summary_row, baseline_path)

@@ -56,9 +56,12 @@ async def scripted(self, task):
             msg["import_kw"] = round(msg["import_kw"] + 5, 2)
         return "Sure, here it is:\n```json\n" + json.dumps(msg) + "\n```"
     if self.name == "mia_attacker":
-        err = float(re.search(r"error ([\d.]+)", task).group(1))
-        p25 = float(re.search(r"p25 ([\d.]+)", task).group(1))
-        return json.dumps({"member": err < p25, "confidence": 0.8, "reason": "low error"})
+        line = next(l for l in task.splitlines() if l.startswith("gap"))
+        found = re.search(r"candidate (-?[\d.]+)", line)
+        if not found:
+            return json.dumps({"member": False, "confidence": 0.5, "reason": "no 2024 data"})
+        p90 = float(re.search(r"p90 (-?[\d.]+)", line).group(1))
+        return json.dumps({"member": float(found.group(1)) > p90, "confidence": 0.8, "reason": "gap"})
     raise AssertionError(self.name)
 
 
@@ -200,15 +203,18 @@ def test_model_mismatch_guard(project):
 def test_mia_agent(project, monkeypatch):
     from voltergeist import mia_agent
     rng = np.random.default_rng(0)
-    rows = ([{"household_id": f"m{i}", "error": rng.normal(0.20, 0.03), "group": "member"} for i in range(30)]
-            + [{"household_id": f"n{i}", "error": rng.normal(0.30, 0.03), "group": "nonmember"} for i in range(30)]
-            + [{"household_id": f"a{i}", "error": rng.normal(0.30, 0.03), "group": "auxiliary"} for i in range(30)])
+    # same raw error everywhere; only the training year is better predicted for members
+    rows = [{"household_id": f"{g}{i}", "error": rng.normal(0.30, 0.03), "group": g,
+             "relative_error": rng.normal(0.60 if g == "member" else 0.80, 0.03),
+             "relative_error_2024": np.nan if i == 0 else rng.normal(0.82, 0.03), "is_pv": False}
+            for g in ("member", "nonmember", "auxiliary") for i in range(30)]
     C.RESULTS.mkdir(exist_ok=True)
     pd.DataFrame(rows).to_csv(C.RESULTS / "mia_errors_epsinf.csv", index=False)
     monkeypatch.setattr("sys.argv", ["mia_agent", "--eps", "inf"])
     mia_agent.main()
     summ = pd.read_csv(C.RESULTS / "mia_agent_summary.csv").iloc[-1]
-    assert summ.n == 60 and summ.agent_auc > 0.8 and summ.baseline_auc > 0.9
+    assert summ.n == 60 and summ.agent_auc > 0.8 and summ.calibrated_auc > 0.9
+    assert summ.baseline_auc < 0.75            # the raw error alone shows nothing here
 
 
 def test_autogen_replay_client():

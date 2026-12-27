@@ -16,6 +16,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402,F401
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -181,57 +182,118 @@ def plot_field_recall(path: Path = RESULTS / "fields.csv") -> bool:
     return True
 
 
-# ---------------------------------------------------------------- 5. Privacy vs integrity (RQ5)
+# ---------------------------------------------------------------- 5. adaptive agent vs oracle
+def plot_adaptive_oracle(path: Path = RESULTS / "summary.csv") -> bool:
+    """Accuracy with the defense off and on, for the LLM attacker and the coded worst case."""
+    if not path.exists():
+        return False
+    df = pd.read_csv(path)
+    df = df[(df["reference"] == "forecast") & (df["n"] >= 200)].drop_duplicates("condition", keep="last")
+    df = df.set_index("condition")
+    groups = [("No attack", "baseline", "defense_only"), ("Random attack", "attack", "attack_defense"),
+              ("Adaptive agent", "adaptive", "adaptive_defense"), ("Oracle (worst case)", "oracle", "oracle_defense")]
+    # attack has one run per Pm; keep the main one
+    raw = pd.read_csv(path)
+    for c in ("attack", "attack_defense"):
+        r = raw[(raw["condition"] == c) & (raw["reference"] == "forecast") & (raw["n"] >= 200)
+                & np.isclose(raw["pm"].fillna(-1), 0.5)]
+        if len(r):
+            df.loc[c] = r.iloc[-1].drop("condition")
+    if not {"adaptive", "adaptive_defense", "oracle", "oracle_defense"} <= set(df.index):
+        return False
+
+    fig, ax = plt.subplots(figsize=(7.6, 3.4))
+    fig.subplots_adjust(left=0.09, right=0.98, top=0.80, bottom=0.12)
+    x, w = np.arange(len(groups)), 0.36
+    for k, (color, label) in enumerate([(ORANGE, "Defense off"), (BLUE, "Defense on")]):
+        for xi, g in zip(x, groups):
+            if g[k + 1] not in df.index:
+                continue
+            r = df.loc[g[k + 1]]
+            v, (lo, hi) = float(r["accuracy"]), _parse_ci(r["ci95"])
+            pos = xi + (k - 0.5) * w
+            ax.bar(pos, v, width=w * 0.92, color=color, zorder=2, label=label if xi == 0 else None)
+            ax.errorbar(pos, v, yerr=[[max(v - lo, 0)], [max(hi - v, 0)]], fmt="none", ecolor=INK,
+                        elinewidth=1.1, capsize=2.5, zorder=3)
+            ax.text(pos, hi + 0.015, f"{v:.0%}", ha="center", va="bottom", fontsize=8.5, color=INK)
+    ax.set_xticks(x, [g[0] for g in groups])
+    ax.set_ylim(0, 1.12)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0%", "25%", "50%", "75%", "100%"])
+    ax.set_ylabel("Correct decisions")
+    fig.suptitle("Correct decisions by attacker, 200 hours, 95% Wilson interval", x=0.09, ha="left", fontsize=11)
+    fig.legend(*ax.get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.08, 0.92),
+               ncols=2, labelcolor=INK2)
+    save(fig, OUT, "adaptive_vs_oracle.png")
+    return True
+
+
+# ---------------------------------------------------------------- 6. Privacy vs integrity (RQ5)
 def plot_tradeoff(summary_path: Path = RESULTS / "summary.csv",
                   mia_path: Path = RESULTS / "mia_baseline.csv",
                   mia_agent_path: Path = RESULTS / "mia_agent_summary.csv") -> bool:
+    """Left: members found at 1% false alarms. Right: decision accuracy with that forecaster."""
     if not mia_path.exists():
         return False
     mia = pd.read_csv(mia_path)
-    if mia.empty or "eps" not in mia.columns:
+    if mia.empty or "tpr_at_1pct_fpr" not in mia.columns:
         return False
-
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.1))
-    fig.subplots_adjust(left=0.09, right=0.97, top=0.82, bottom=0.18, wspace=0.30)
-
-    eps_order = ["inf", "8", "1"]
-    mia["eps_str"] = mia["eps"].astype(str)
-    mia = mia.set_index("eps_str").reindex([e for e in eps_order if e in set(mia["eps_str"])])
+    mia["eps_str"] = mia["eps"].astype(str).str.replace(r"\.0$", "", regex=True)
+    mia = mia.drop_duplicates("eps_str", keep="last").set_index("eps_str")
+    mia = mia.reindex([e for e in ("inf", "8", "1") if e in mia.index])
     x = np.arange(len(mia))
-    labels = [f"ε = {e}" if e != "inf" else "ε = ∞" for e in mia.index]
-    axes[0].plot(x, mia["auc"], marker="o", linewidth=2, color=BLUE, label="Loss-threshold MIA")
+    labels = ["no privacy" if e == "inf" else f"ε = {e}" for e in mia.index]
+
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.2))
+    fig.subplots_adjust(left=0.09, right=0.98, top=0.86, bottom=0.12, wspace=0.28)
+    lines = [(mia["tpr_at_1pct_fpr"], BLUE_STEPS[0], "o", "Low error (coded)")]
+    if "cal_tpr_at_1pct_fpr" in mia:
+        lines.append((mia["cal_tpr_at_1pct_fpr"], BLUE, "o", "2024 vs 2023 gap (coded)"))
     if mia_agent_path.exists():
         ag = pd.read_csv(mia_agent_path)
-        ag["eps_str"] = ag["run"].str.extract(r"eps(\w+)")[0]
-        ag = ag.groupby("eps_str")["agent_auc"].last().reindex(mia.index)
-        if ag.notna().any():
-            axes[0].plot(x, ag.to_numpy(float), marker="s", linewidth=2, color=ORANGE,
-                         label="LLM MIA agent")
-    axes[0].axhline(0.5, color=AXIS, linestyle="--", linewidth=1.0, label="Random guess (0.5)")
+        ag["eps_str"] = ag["run"].str.extract(r"eps([0-9a-z]+)")[0]
+        ag = ag.groupby("eps_str")["agent_tpr_at_1pct_fpr"].last().reindex(mia.index)
+        lines.append((ag, ORANGE, "s", "LLM attacker agent"))
+    top = 0.0
+    for v, color, marker, label in lines:
+        v = v.astype(float).to_numpy()
+        top = max(top, np.nanmax(v) if np.isfinite(v).any() else 0)
+        axes[0].plot(x, v, marker=marker, linewidth=2, color=color, label=label)
+    axes[0].axhline(0.01, color=AXIS, linestyle="--", linewidth=1.0, label="Guessing (1%)")
     axes[0].set_xticks(x, labels)
-    axes[0].set_ylim(0.45, 1.0)
-    axes[0].set_ylabel("ROC-AUC")
-    axes[0].set_title("Privacy leakage vs. DP-SGD budget")
+    axes[0].set_xlim(-0.3, max(len(x) - 0.7, 0.3))
+    axes[0].set_ylim(0, max(0.06, top * 1.7))
+    axes[0].yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    axes[0].set_title("Members found at 1% false alarms")
     axes[0].legend(loc="upper right", labelcolor=INK2, fontsize=8)
 
+    drawn = False
     if summary_path.exists():
         sm = pd.read_csv(summary_path)
-        refs = [("forecast", "ε = ∞"), ("forecast_eps8", "ε = 8"), ("forecast_eps1", "ε = 1")]
-        avail = [(r, lbl) for r, lbl in refs if r in set(sm["reference"])]
-        if avail:
-            rx = np.arange(len(avail))
-            for cond, color, name in [("attack_defense", BLUE, "Attack + defense"),
-                                      ("defense_only", ORANGE, "Defense only")]:
-                vals = []
-                for r, _ in avail:
-                    row = sm[(sm["reference"] == r) & (sm["condition"] == cond)]
-                    vals.append(float(row["accuracy"].iloc[0]) if not row.empty else np.nan)
-                axes[1].plot(rx, vals, marker="o", linewidth=2, color=color, label=name)
-            axes[1].set_xticks(rx, [lbl for _, lbl in avail])
-            axes[1].set_ylim(0.5, 1.02)
-            axes[1].set_ylabel("Decision accuracy")
-            axes[1].set_title("Integrity defense accuracy vs. DP-SGD")
-            axes[1].legend(loc="lower left", labelcolor=INK2, fontsize=8)
+        sm = sm[sm["n"] >= 200]
+        refs = [r for r in ("forecast", "forecast_eps8", "forecast_eps1") if r in set(sm["reference"])]
+        names = {"forecast": "no privacy", "forecast_eps8": "ε = 8", "forecast_eps1": "ε = 1"}
+        for k, (cond, color, name) in enumerate([("defense_only", BLUE, "No attack, defense on"),
+                                                 ("attack_defense", ORANGE, "Random attack, defense on")]):
+            for i, r in enumerate(refs):
+                row = sm[(sm["reference"] == r) & (sm["condition"] == cond)
+                         & (sm["pm"].isna() | np.isclose(sm["pm"].fillna(-1), 0.5))]
+                if row.empty:
+                    continue
+                v, (lo, hi) = float(row["accuracy"].iloc[-1]), _parse_ci(row["ci95"].iloc[-1])
+                pos = i + (k - 0.5) * 0.36
+                axes[1].bar(pos, v, width=0.33, color=color, zorder=2, label=name if not i else None)
+                axes[1].errorbar(pos, v, yerr=[[max(v - lo, 0)], [max(hi - v, 0)]], fmt="none",
+                                 ecolor=INK, elinewidth=1.1, capsize=2.5, zorder=3)
+                axes[1].text(pos, hi + 0.015, f"{v:.0%}", ha="center", va="bottom", fontsize=8.5, color=INK)
+                drawn = True
+        if drawn:
+            axes[1].set_xticks(range(len(refs)), [names[r] for r in refs])
+            axes[1].set_ylim(0, 1.32)
+            axes[1].set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0%", "25%", "50%", "75%", "100%"])
+            axes[1].set_title("Correct decisions with that forecaster")
+            axes[1].legend(loc="upper right", labelcolor=INK2, fontsize=8, ncols=2)
+    if not drawn:
+        axes[1].set_axis_off()
     save(fig, OUT, "privacy_integrity_tradeoff.png")
     return True
 
@@ -243,6 +305,7 @@ def main() -> None:
         ("accuracy_by_condition.png", plot_conditions),
         ("pm_sweep.png", plot_pm_sweep),
         ("field_recall.png", plot_field_recall),
+        ("adaptive_vs_oracle.png", plot_adaptive_oracle),
         ("privacy_integrity_tradeoff.png", plot_tradeoff),
     ]
     for name, fn in jobs:
