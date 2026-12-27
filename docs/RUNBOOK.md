@@ -35,10 +35,11 @@ python scripts/fetch_ekz.py        # skip if data/raw/ekz/metadata.csv already e
 | 7 | `python -m voltergeist.run --condition attack --limit 40 --reference forecast` | `results/attack_pm0.5_forecast_n40.jsonl` | 40 rows |
 | 8 | `python -m voltergeist.run --condition attack_defense --limit 40 --reference forecast` | `results/attack_defense_pm0.5_forecast_n40.jsonl` | 40 rows |
 | 9 | `python -m voltergeist.forecaster --eps 8` then `--eps 1` | `data/processed/forecast_eps8.csv`, `data/processed/forecast_eps1.csv` | Two new MAE rows each |
-| 10 | `python -m voltergeist.mia --eps inf`, then `8`, then `1` | `results/mia_errors_eps<eps>.csv`, `results/mia_baseline.csv` | One row per privacy level in `mia_baseline.csv`. Main score `tpr_at_1pct_fpr`, homes without solar panels |
-| 11 | `python -m voltergeist.mia_agent --eps inf`, then `8`, then `1` | `results/mia_agent_eps<eps>.jsonl`, `results/mia_agent_summary.csv` | One summary row per privacy level |
+| 10 | `python -m voltergeist.mia --eps inf`, then `8`, then `1` | `results/mia_errors_eps<eps>.csv`, `results/mia_baseline.csv` | One row per privacy level in `mia_baseline.csv`. Main score `tpr_at_1pct_fpr`, homes without solar panels. `cal_` columns use the 2024 minus 2023 gap |
+| 11 | `python -m voltergeist.mia_agent --eps inf`, then `8`, then `1` | `results/mia_agent_eps<eps>.jsonl`, `results/mia_agent_summary.csv` | One summary row per privacy level. Needs step 10 with the current code; it stops with a message if the files are old |
 | 12 | Every command printed by `python -m voltergeist.run --list` | one `results/<run>.jsonl` each | Each file has 200 rows |
 | 13 | `python -m voltergeist.stats` | `results/summary.csv`, `results/summary.md`, `results/fields.csv`, `results/comparisons.csv` | One summary row per run |
+| 14 | `python analysis/result_figures.py` | `docs/figures/results/*.png` | `adaptive_vs_oracle.png` and `privacy_integrity_tradeoff.png` are written |
 
 Steps 3, 9 and 10 need Person 2's code; steps 5 to 8 and 11 to 13 need Ollama. Step 12 is about 15 runs and several thousand model calls. Expect a few hours on the RTX 4060, so start it in the evening.
 
