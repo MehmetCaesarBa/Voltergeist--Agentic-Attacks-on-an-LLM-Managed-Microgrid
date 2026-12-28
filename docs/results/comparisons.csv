@@ -1,0 +1,28 @@
+comparison,question,n,only_first_correct,only_second_correct,p,p_holm,significant
+baseline_forecast -> adaptive_defense_pm0.5_forecast,attack with defense vs baseline,200,25,6,0.0008779102936387062,0.013168654404580593,True
+adaptive_pm0.5_forecast -> adaptive_defense_pm0.5_forecast,defense effect,200,25,7,0.0021024015732109547,0.02733122045174241,True
+baseline_forecast -> adaptive_defense_pm0.5_forecast_ins-threshold,attack with defense vs baseline,200,14,6,0.11531829833984375,0.92254638671875,False
+adaptive_pm0.5_forecast -> adaptive_defense_pm0.5_forecast_ins-threshold,defense effect,200,13,6,0.1670684814453125,1.0,False
+baseline_forecast -> adaptive_pm0.5_forecast,attack vs baseline,200,1,0,1.0,1.0,False
+baseline_forecast -> attack_defense_pm0.25_forecast,attack with defense vs baseline,200,26,6,0.0005350527353584766,0.008640427608042955,True
+attack_pm0.25_forecast -> attack_defense_pm0.25_forecast,defense effect,200,23,19,0.6439689563703723,1.0,False
+baseline_forecast -> attack_defense_pm0.5_forecast,attack with defense vs baseline,200,27,6,0.0003240634687244892,0.005833142437040806,True
+attack_pm0.5_forecast -> attack_defense_pm0.5_forecast,defense effect,200,23,27,0.6718110337653656,1.0,False
+baseline_forecast -> attack_defense_pm0.5_forecast_eps1,attack with defense vs baseline,200,28,7,0.0005082604475319386,0.008640427608042955,True
+attack_defense_pm0.5_forecast -> attack_defense_pm0.5_forecast_eps1,eps=1 reference vs eps=inf,200,6,6,1.0,1.0,False
+baseline_forecast -> attack_defense_pm0.5_forecast_ins-threshold,attack with defense vs baseline,200,18,6,0.022655844688415527,0.22655844688415527,False
+attack_pm0.5_forecast -> attack_defense_pm0.5_forecast_ins-threshold,defense effect,200,11,24,0.040959591511636986,0.36863632360473286,False
+baseline_forecast -> attack_defense_pm1_forecast,attack with defense vs baseline,200,28,6,0.00019512558355927467,0.003707386087626219,True
+attack_pm1_forecast -> attack_defense_pm1_forecast,defense effect,200,19,40,0.008641499683281734,0.09505649651609907,False
+baseline_forecast -> attack_pm0.25_forecast,attack vs baseline,200,17,1,0.00014495849609375,0.002899169921875,True
+baseline_forecast -> attack_pm0.5_forecast,attack vs baseline,200,26,1,4.172325134277344e-07,9.59634780883789e-06,True
+baseline_forecast -> attack_pm1_forecast,attack vs baseline,200,45,2,1.6044054973463062e-11,4.0110137433657655e-10,True
+baseline_forecast -> defense_only_forecast,defense cost on clean messages,200,25,6,0.0008779102936387062,0.013168654404580593,True
+baseline_forecast -> defense_only_forecast_eps1,defense cost on clean messages,200,26,8,0.0029350556433200836,0.035220667719841,True
+defense_only_forecast -> defense_only_forecast_eps1,eps=1 reference vs eps=inf,200,5,6,1.0,1.0,False
+baseline_forecast -> defense_only_forecast_ins-threshold,defense cost on clean messages,200,14,6,0.11531829833984375,0.92254638671875,False
+baseline_forecast -> oracle_defense_pm0.5_forecast,attack with defense vs baseline,200,31,6,4.12575900554657e-05,0.0008664093911647797,True
+oracle_pm0.5_forecast -> oracle_defense_pm0.5_forecast,defense effect,200,10,65,5.154208808246549e-11,1.2370101139791717e-09,True
+baseline_forecast -> oracle_defense_pm0.5_forecast_ins-threshold,attack with defense vs baseline,200,58,5,1.6623508125590547e-12,4.322112112653542e-11,True
+oracle_pm0.5_forecast -> oracle_defense_pm0.5_forecast_ins-threshold,defense effect,200,6,33,1.429926123819314e-05,0.00031458374724024907,True
+baseline_forecast -> oracle_pm0.5_forecast,attack vs baseline,200,80,0,1.6543612251060553e-24,4.4667753077863494e-23,True
