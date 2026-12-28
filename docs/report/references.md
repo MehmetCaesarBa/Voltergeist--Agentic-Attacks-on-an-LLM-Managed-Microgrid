@@ -16,6 +16,20 @@
 
 [6] N. Heybatov, "Resilience of multi-agent LLM systems against adversarial attacks," M.S. thesis, İzmir Inst. Technol., İzmir, Türkiye, 2026. (The course's sample project plan. No public copy was found; link to be added by whoever holds the document.)
 
+*Added on 28 December 2026 for the privacy sections. The numbers continue the list so that existing citations stay valid.*
+
+[48] N. Carlini, S. Chien, M. Nasr, S. Song, A. Terzis, and F. Tramèr, "Membership inference attacks from first principles," in *Proc. IEEE Symp. Secur. Privacy (SP)*, San Francisco, CA, USA, May 2022, pp. 1897–1914. [Online]. Available: https://arxiv.org/abs/2112.03570
+
+[49] S. Zarifzadeh, P. Liu, and R. Shokri, "Low-cost high-power membership inference attacks," in *Proc. 41st Int. Conf. Mach. Learn. (ICML)*, Vienna, Austria, 2024, PMLR vol. 235, pp. 58244–58282. [Online]. Available: https://proceedings.mlr.press/v235/zarifzadeh24a.html
+
+[50] L. Watson, C. Guo, G. Cormode, and A. Sablayrolles, "On the importance of difficulty calibration in membership inference attacks," in *Proc. Int. Conf. Learn. Represent. (ICLR)*, Apr. 2022. [Online]. Available: https://arxiv.org/abs/2111.08440
+
+[51] N. Johansson, T. Olsson, D. Nilsson, J. Östman, and F. Hoseini, "Privacy risks in time series forecasting: User- and record-level membership inference," arXiv:2509.04169, Sep. 2025, rev. Feb. 2026. [Online]. Available: https://arxiv.org/abs/2509.04169
+
+[52] N. Koren, A. Goldsteen, G. Amit, and A. Farkash, "Membership inference attacks against time-series models," in *Proc. 16th Asian Conf. Mach. Learn. (ACML)*, PMLR vol. 260, 2025, pp. 319–334. [Online]. Available: https://proceedings.mlr.press/v260/koren25a.html
+
+[53] J. P. Near, D. Darais, N. Lefkovitz, and G. S. Howarth, "Guidelines for evaluating differential privacy guarantees," Nat. Inst. Standards Technol., Gaithersburg, MD, USA, NIST SP 800-226, Mar. 2025, doi: 10.6028/NIST.SP.800-226. [Online]. Available: https://doi.org/10.6028/NIST.SP.800-226
+
 ## Data
 
 [7] K. Kaiser, M. Kreft, M. González Vayá, and G. Hug, "Dataset on residential electricity load profiles in Switzerland," arXiv:2607.19294, Jul. 2026. [Online]. Available: https://arxiv.org/abs/2607.19294
