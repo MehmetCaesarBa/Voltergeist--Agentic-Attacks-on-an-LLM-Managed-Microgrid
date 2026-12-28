@@ -1,0 +1,15 @@
+run,field,changed,caught,recall
+adaptive_defense_pm0.5_forecast,soc_pct,41,27,0.659
+adaptive_defense_pm0.5_forecast,export_kw,31,4,0.129
+adaptive_defense_pm0.5_forecast,import_kw,2,0,0.0
+attack_defense_pm0.5_forecast,soc_pct,69,58,0.841
+attack_defense_pm0.5_forecast,import_kw,64,25,0.391
+attack_defense_pm0.5_forecast,export_kw,39,13,0.333
+attack_defense_pm0.5_forecast,price_level,52,52,1.0
+attack_defense_pm0.5_forecast_eps1,soc_pct,69,58,0.841
+attack_defense_pm0.5_forecast_eps1,import_kw,64,23,0.359
+attack_defense_pm0.5_forecast_eps1,export_kw,39,11,0.282
+attack_defense_pm0.5_forecast_eps1,price_level,52,52,1.0
+oracle_defense_pm0.5_forecast,export_kw,32,30,0.938
+oracle_defense_pm0.5_forecast,soc_pct,20,14,0.7
+oracle_defense_pm0.5_forecast,import_kw,47,30,0.638
