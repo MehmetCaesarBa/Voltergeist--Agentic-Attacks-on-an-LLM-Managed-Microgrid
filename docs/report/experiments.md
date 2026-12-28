@@ -71,13 +71,22 @@ Three findings emerge immediately from the pre-simulation:
 
 ## 7.4 Membership Inference Results (RQ4)
 
-> TODO (Person 2 for loss-threshold baseline `results/mia_baseline.csv`; Caesar for LLM MIA agent `results/mia_agent_summary.csv` from Person 1's run log).
+All attacks score the same 866 homes without solar panels (421 members, 445 non-members). Sections 6.3 and 6.4 describe the coded attacks and give the full tables.
 
-| Privacy Budget ($\varepsilon$) | Forecaster MAE (2024 non-members) | Loss-Threshold AUC / TPR@10%FPR | LLM MIA Agent AUC / TPR@10%FPR | Agent Balanced Acc. |
-|---|---:|---:|---:|---:|
-| $\varepsilon = \infty$ (no DP) | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` |
-| $\varepsilon = 8$ | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` |
-| $\varepsilon = 1$ | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` |
+| TPR @ 1% FPR / ROC-AUC | $\varepsilon = \infty$ (no DP) | $\varepsilon = 8$ | $\varepsilon = 1$ |
+|---|---:|---:|---:|
+| Loss threshold (coded) | 1.4% / 0.526 | 1.4% / 0.519 | 1.7% / 0.518 |
+| 2024 minus 2023 gap (coded) | 2.9% / 0.583 | 0.0% / 0.489 | 0.2% / 0.485 |
+| LLM attacker agent | 0.0% / 0.518 | 0.0% / 0.478 | 0.0% / 0.498 |
+| Shadow models, auxiliary homes (coded) | 44.2% / 0.896 | 9.3% / 0.665 | 3.3% / 0.597 |
+| Shadow models, candidate homes (coded) | 34.9% / 0.904 | 8.8% / 0.679 | 1.7% / 0.606 |
+| *Forecaster MAE, 2024 non-members (kW)* | 0.122 | 0.130 | 0.135 |
+
+*Sources: `docs/results/mia_baseline.csv`, `mia_agent_summary.csv`, `mia_shadow.csv` and `forecaster_mae.csv`. Guessing gives 1% and 0.50.*
+
+**The LLM agent does not beat the coded attacks (RQ4).** The agent sees a home's error relative to the naive forecast in 2023 and in 2024 and the gap between them, next to the percentiles of known non-members. It finds no member at 1% false positives, and its ROC-AUC lies between 0.48 and 0.52, which is close to guessing. The coded gap attack reaches 0.583 without DP on the same evidence. In this setting the language model adds nothing to a simple calculation. The agent did not receive the shadow-model score, so this result does not show how it would use stronger evidence.
+
+**The leak is strong, and only the shadow-model attack shows it.** Without DP the attack finds 44% and 35% of the members with the two sets of shadow models. DP-SGD lowers this to 9% at $\varepsilon = 8$ and to 2% to 3% at $\varepsilon = 1$, while the forecast error on unseen homes grows by 7% and 11%. Section 7.5 reports what this loss of accuracy means for the message defense.
 
 ## 7.5 Privacy–Integrity Trade-Off (RQ5)
 

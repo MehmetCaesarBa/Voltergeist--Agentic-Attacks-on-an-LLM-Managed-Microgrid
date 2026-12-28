@@ -1,6 +1,6 @@
 ## 3.2 Privacy, Membership Inference, and Differential Privacy
 
-> Draft of 22 December 2026 (Person 2, Related Work — privacy and membership inference). Designed to merge directly into Section 3.2 of `docs/report/related_work_agents.md` during assembly. Citation numbers follow `references.md`.
+> Draft of 22 December 2026 (Person 2, Related Work — privacy and membership inference). Recent attacks and references [48] to [53] added on 28 December 2026 (Caesar). Designed to merge directly into Section 3.2 of `docs/report/related_work_agents.md` during assembly. Citation numbers follow `references.md`.
 
 ### Privacy risks in residential smart-meter data and forecasting models
 
@@ -10,7 +10,11 @@ Crucially, privacy exposure extends beyond direct access to raw meter files into
 
 ### Membership inference attacks (MIA)
 
-Shokri et al. [2] formalized black-box membership inference attacks against machine learning models, showing that an adversary with only query access can distinguish training members from non-members by training *shadow models* that mimic the target model's behavior and learning an attack classifier over prediction confidence vectors. Yeom et al. [3] later established a direct theoretical and empirical link between membership advantage and model generalization error (overfitting). Their key practical result is a simple **loss-threshold attack**: predicting membership whenever a sample's prediction loss falls below a threshold. In Voltergeist, this loss-threshold attack over household mean absolute forecast error (calibrated on held-out auxiliary non-member households) serves as the statistical baseline in `src/voltergeist/mia.py`, directly benchmarked against Caesar's black-box LLM MIA attacker agent (`src/voltergeist/mia_agent.py`, RQ4).
+Shokri et al. [2] formalized black-box membership inference attacks against machine learning models, showing that an adversary with only query access can distinguish training members from non-members by training *shadow models* that mimic the target model's behavior and learning an attack classifier over prediction confidence vectors. Yeom et al. [3] later established a direct theoretical and empirical link between membership advantage and model generalization error (overfitting). Their key practical result is a simple **loss-threshold attack**: predicting membership whenever a sample's prediction loss falls below a threshold. In Voltergeist, this loss-threshold attack over household mean absolute forecast error (calibrated on held-out auxiliary non-member households) serves as the statistical baseline in `src/voltergeist/mia.py`, and it is compared with an LLM attacker agent (`src/voltergeist/mia_agent.py`, RQ4).
+
+Later work showed that such attacks can look weak or strong depending on how they are measured. Carlini et al. [48] argue for the true positive rate at a low false positive rate as the measure, and propose LiRA, which compares the target's loss on a sample with the losses of shadow models on the same sample. Watson et al. [50] explain why this comparison matters. A sample can have a low loss because it is easy, so the score has to be corrected for difficulty. Zarifzadeh et al. [49] reduce the cost with RMIA, which is designed to work with very few reference models.
+
+These attacks were developed mainly for classifiers, and forecasting models have received less attention. Koren et al. [52] test known attacks on time-series models and add features based on trend and seasonality. Johansson et al. [51] adapt LiRA to forecasting and attack both single records and whole users, on medical data and on electricity consumption data. They report that user-level attacks often reach perfect detection, and that smaller training populations are more vulnerable. Their work is the closest to our privacy experiment. We follow their user-level view, use an offline LiRA per household (`src/voltergeist/mia_shadow.py`), and also measure what DP-SGD costs a second, security-related use of the same forecaster.
 
 ### Differential privacy in deep learning and load forecasting
 
