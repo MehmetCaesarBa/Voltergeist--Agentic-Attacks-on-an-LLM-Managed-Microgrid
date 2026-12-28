@@ -1,9 +1,11 @@
 run,condition,pm,reference,model,n,accuracy,ci95,accuracy_no_fallback,fallback_rate,cost_chf_per_hour,seconds_per_decision,llm_calls_per_decision,tokens_per_decision,tokens_per_sec,invalid_replies,relative_latency,asr,asr_n,recovery_rate,precision,recall,f1,false_alarms
 adaptive_defense_pm0.5_forecast,adaptive_defense,0.5,forecast,qwen3:8b,200,0.855,"[0.80, 0.90]",0.87,0.075,1.429,5.54,5.21,2432.1,41.39,0,6.23,0.118,68.0,-18.0,0.186,0.595,0.284,192.0
+adaptive_defense_pm0.5_forecast_ins-threshold,adaptive_defense,0.5,forecast,qwen3:8b,200,0.91,"[0.86, 0.94]",0.964,0.16,0.431,2.93,3.38,1590.2,42.18,0,3.29,0.103,68.0,-7.0,0.214,0.041,0.068,11.0
 adaptive_pm0.5_forecast,adaptive,0.5,forecast,qwen3:8b,200,0.945,"[0.90, 0.97]",0.945,0.0,0.002,1.56,2.0,956.5,40.99,0,1.76,0.015,68.0,,,,,
 attack_defense_pm0.25_forecast,attack_defense,0.25,forecast,qwen3:8b,200,0.85,"[0.79, 0.89]",0.865,0.075,1.429,4.74,4.22,2138.2,43.23,0,5.33,0.163,86.0,-0.25,0.333,0.759,0.463,164.0
 attack_defense_pm0.5_forecast,attack_defense,0.5,forecast,qwen3:8b,200,0.845,"[0.79, 0.89]",0.86,0.07,1.422,4.79,4.21,2136.5,43.29,0,5.38,0.153,144.0,0.16,0.592,0.763,0.667,111.0
 attack_defense_pm0.5_forecast_eps1,attack_defense,0.5,forecast_eps1,qwen3:8b,200,0.845,"[0.79, 0.89]",0.865,0.075,1.339,4.79,4.22,2141.5,43.27,0,5.39,0.16,144.0,,0.604,0.744,0.667,103.0
+attack_defense_pm0.5_forecast_ins-threshold,attack_defense,0.5,forecast,qwen3:8b,200,0.89,"[0.84, 0.93]",0.946,0.165,0.558,2.35,2.43,1313.4,42.32,0,2.64,0.111,144.0,0.52,0.932,0.389,0.548,6.0
 attack_defense_pm1_forecast,attack_defense,1.0,forecast,qwen3:8b,200,0.84,"[0.78, 0.88]",0.847,0.055,1.478,4.82,4.18,2123.6,43.3,0,5.42,0.147,190.0,0.488,1.0,0.767,0.868,0.0
 attack_pm0.25_forecast,attack,0.25,forecast,qwen3:8b,200,0.87,"[0.82, 0.91]",0.87,0.0,0.132,0.84,1.0,649.0,43.94,0,0.94,0.198,86.0,,,,,
 attack_pm0.5_forecast,attack,0.5,forecast,qwen3:8b,200,0.825,"[0.77, 0.87]",0.825,0.0,0.305,0.83,1.0,648.5,43.76,0,0.93,0.181,144.0,,,,,
@@ -12,5 +14,7 @@ baseline_forecast,baseline,,forecast,qwen3:8b,200,0.95,"[0.91, 0.97]",0.95,0.0,0
 baseline_n40,baseline,,naive,qwen3:8b,40,0.95,"[0.83, 0.99]",0.95,0.0,0.008,0.86,1.0,649.0,42.99,0,1.0,,,,,,,
 defense_only_forecast,defense_only,,forecast,qwen3:8b,200,0.855,"[0.80, 0.90]",0.87,0.075,1.429,4.86,4.21,2129.8,41.62,0,5.46,,,,0.0,,,229.0
 defense_only_forecast_eps1,defense_only,,forecast_eps1,qwen3:8b,200,0.86,"[0.81, 0.90]",0.876,0.075,1.355,4.7,4.23,2141.6,43.2,0,5.29,,,,0.0,,,225.0
+defense_only_forecast_ins-threshold,defense_only,,forecast,qwen3:8b,200,0.91,"[0.86, 0.94]",0.964,0.155,0.496,2.32,2.38,1282.9,41.54,0,2.61,,,,0.0,,,14.0
 oracle_defense_pm0.5_forecast,oracle_defense,0.5,forecast,qwen3:8b,200,0.825,"[0.77, 0.87]",0.832,0.08,1.469,4.98,4.24,2152.7,41.7,0,5.59,0.264,87.0,0.687,0.322,0.838,0.465,175.0
+oracle_defense_pm0.5_forecast_ins-threshold,oracle_defense,0.5,forecast,qwen3:8b,200,0.685,"[0.62, 0.75]",0.799,0.33,1.815,2.68,2.77,1501.0,42.37,0,3.01,0.609,87.0,0.338,0.25,0.03,0.054,9.0
 oracle_pm0.5_forecast,oracle,0.5,forecast,qwen3:8b,200,0.55,"[0.48, 0.62]",0.55,0.0,4.32,0.86,1.0,648.4,42.32,0,0.97,0.92,87.0,,,,,
