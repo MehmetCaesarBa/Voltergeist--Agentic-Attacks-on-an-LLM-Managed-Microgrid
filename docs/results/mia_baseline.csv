@@ -1,0 +1,4 @@
+eps,n_members,n_nonmembers,n_auxiliary,tpr_at_1pct_fpr,auc,tpr_at_10pct_fpr,aux_threshold_score,tpr_at_aux_thr,fpr_at_aux_thr,balanced_accuracy,day_auc,day_tpr_at_10pct_fpr,all_n_members,all_n_nonmembers,all_tpr_at_1pct_fpr,all_auc,all_tpr_at_10pct_fpr,rel_tpr_at_1pct_fpr,rel_auc,rel_tpr_at_10pct_fpr,cal_tpr_at_1pct_fpr,cal_auc,cal_tpr_at_10pct_fpr
+inf,421,445,767,0.0143,0.5257,0.1639,-0.02781,0.1259,0.0764,0.5247,0.522,0.1231,447,446,0.0134,0.5015,0.1544,0.019,0.5663,0.1211,0.0285,0.5828,0.1924
+8,421,445,767,0.0143,0.5188,0.1568,-0.02914,0.1164,0.0764,0.52,0.5169,0.1209,447,446,0.0134,0.4929,0.1477,0.0071,0.5123,0.0713,0.0,0.4892,0.0926
+1,421,445,767,0.0166,0.5176,0.152,-0.03,0.1164,0.0764,0.52,0.516,0.1214,447,446,0.0157,0.4914,0.1432,0.0095,0.5077,0.076,0.0024,0.4855,0.0736

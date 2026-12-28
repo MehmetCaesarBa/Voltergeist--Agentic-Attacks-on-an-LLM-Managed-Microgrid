@@ -1,0 +1,4 @@
+run,model,n,invalid_replies,agent_tpr_at_1pct_fpr,agent_auc,agent_tpr_at_10pct_fpr,agent_balanced_accuracy,baseline_tpr_at_1pct_fpr,baseline_auc,baseline_tpr_at_10pct_fpr,calibrated_tpr_at_1pct_fpr,calibrated_auc,calibrated_tpr_at_10pct_fpr
+epsinf,qwen3:8b,866,0,0.0,0.5181,0.1378,0.5246,0.0143,0.5257,0.1639,0.0285,0.5828,0.1924
+eps8,qwen3:8b,866,0,0.0,0.4781,0.0261,0.4969,0.0143,0.5188,0.1568,0.0,0.4892,0.0926
+eps1,qwen3:8b,866,0,0.0,0.4982,0.0546,0.498,0.0166,0.5176,0.152,0.0024,0.4855,0.0736
