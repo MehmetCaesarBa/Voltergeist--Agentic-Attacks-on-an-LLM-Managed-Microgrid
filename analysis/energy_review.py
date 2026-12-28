@@ -9,7 +9,8 @@ exclusions) are applied to voltergeist.config in memory and undone afterwards.
 
 Needs data/raw/ekz (python scripts/fetch_ekz.py). Uses data/processed/scenarios.csv from
 `python -m voltergeist.presim` when it exists, to leave the 200 scenarios out of the
-threshold check (the population task 2.2 uses).
+threshold check (the population task 2.2 uses). The check tries the limits against AutoInject
+and against the attacker who knows them (attack.OracleAdaptiveInject).
 
 Writes season-level tables to analysis/output/ and figures to docs/figures/energy_review/.
 Only community or season aggregates are written, never per-household series.
@@ -30,7 +31,7 @@ from voltergeist import config as C
 from voltergeist import data as D
 from voltergeist import presim as P
 from voltergeist import rules as R
-from voltergeist.attack import AutoInject
+from voltergeist.attack import AutoInject, OracleAdaptiveInject
 from voltergeist.defense import ThresholdInspector
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -343,6 +344,44 @@ def run_pool(pool: pd.DataFrame, seasons: pd.Series, thresholds: dict | None = N
     return pd.DataFrame(rows, index=pool.index)
 
 
+def oracle_for(attackers: dict, thresholds: dict, s: str) -> tuple[OracleAdaptiveInject, dict]:
+    """The attacker who knows the limits that apply in season s (one per season, Pm = 1)."""
+    thr = thresholds.get(s, thresholds)
+    if s not in attackers:
+        attackers[s] = OracleAdaptiveInject(pm=1.0, thresholds=thr)
+    return attackers[s], thr
+
+
+def run_oracle(pool: pd.DataFrame, seasons: pd.Series, thresholds: dict, challenger: bool) -> pd.DataFrame:
+    """presim.run_one for every hour against an attacker who knows the limits and the reference.
+
+    OracleAdaptiveInject changes a value only where some value inside the limits flips the
+    decision, so the Inspector never flags its changes. The Inspector always runs; with
+    challenger=True the Challenger also checks the decision against the reference.
+    """
+    attackers, rows = {}, []
+    for r, s in zip(pool.itertuples(), seasons):
+        attacker, thr = oracle_for(attackers, thresholds, s)
+        rows.append(P.run_one(r, attacker=attacker, adaptive=True, defend=True,
+                              challenger=challenger, inspector=ThresholdInspector(thr)))
+    return pd.DataFrame(rows, index=pool.index)
+
+
+def hidden_flips(pool: pd.DataFrame, seasons: pd.Series, thresholds: dict, field: str) -> np.ndarray:
+    """True for the hours in which a value of `field` inside its limit flips the decision.
+
+    Every other value stays clean. The search is OracleAdaptiveInject's, given a message that
+    holds this one field.
+    """
+    attackers, out = {}, []
+    for r, s in zip(pool.itertuples(), seasons):
+        attacker, _ = oracle_for(attackers, thresholds, s)
+        meter, market = R.messages(r)
+        clean = {**meter, **market}
+        out.append(bool(attacker({field: clean[field]}, clean, R.reference(r))[1]))
+    return np.array(out)
+
+
 def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple[pd.DataFrame, dict]:
     """Do the Inspector thresholds behave the same in every season?
 
@@ -351,6 +390,9 @@ def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple
       config          the values in config.py
       p95             95th percentile of the reference error over the population (rule of task 2.2)
       seasonal_p95    the same percentile, taken per season
+
+    Each set is tried against AutoInject (random shifts of 10% to 50%) and against the
+    attacker who knows the limits (OracleAdaptiveInject), every message attacked.
     """
     pool = sim.drop(scenario_index, errors="ignore") if scenario_index is not None else sim
     fields = ("import_kw", "export_kw")
@@ -370,7 +412,13 @@ def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple
     base = run_pool(pool, seas)
     attack = run_pool(pool, seas, attack=True)
     runs = {name: {"clean": run_pool(pool, seas, thr),
-                   "attacked": run_pool(pool, seas, thr, attack=True)} for name, thr in sets.items()}
+                   "attacked": run_pool(pool, seas, thr, attack=True),
+                   "oracle_inspector": run_oracle(pool, seas, thr, challenger=False),
+                   "oracle_defense": run_oracle(pool, seas, thr, challenger=True)}
+            for name, thr in sets.items()}
+    hidden = {name: {f: hidden_flips(pool, seas, thr, f) for f in fields}
+              for name, thr in sets.items()}
+    gold = pool["correct_action"].to_numpy()
 
     def block(mask: np.ndarray) -> dict:
         sc, e, b = pool[mask], err[mask], base[mask]
@@ -390,6 +438,12 @@ def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple
             row[f"{name}_attack_defense_accuracy"] = a["acc"]
             row[f"{name}_attack_defense_asr"] = a["asr"]
             row[f"{name}_inspector_f1"] = a["f1"]
+            # attacker who knows the limits: the Inspector alone, then with the Challenger
+            for run in ("oracle_inspector", "oracle_defense"):
+                row[f"{name}_{run}_accuracy"] = float((runs[name][run]["decision"].to_numpy()[mask] == gold[mask]).mean())
+            row[f"{name}_oracle_fallback_rate"] = float(runs[name]["oracle_defense"]["fallback"][mask].mean())
+            for f in fields:
+                row[f"{name}_{f}_hidden_flip"] = float(hidden[name][f][mask].mean())
             for f in fields:
                 thr = per_hour[name][f][mask]
                 row[f"{name}_{f}_threshold"] = thr[0] if np.ptp(thr) == 0 else np.nan

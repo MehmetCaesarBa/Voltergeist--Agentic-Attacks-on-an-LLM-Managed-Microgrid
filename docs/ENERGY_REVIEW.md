@@ -1,12 +1,12 @@
 # Energy review of the simulation choices
 
-Person 3, tasks 3.1 and 3.4 · 22 December 2026
+Person 3, tasks 3.1 and 3.4 · 22 December 2026 · section 6 redone on 28 December 2026 with the forecast and the new limits
 
-This review checks four simulation choices against how a real community battery would run, and checks the Inspector thresholds by season. The numbers come from `analysis/energy_review.py`, which runs the project's own code on all 8,784 hours of 2024. They are review runs. None of them is an official result, and none belongs on a results slide.
+This review checks four simulation choices against how a real community battery would run, and checks the Inspector limits by season. The numbers come from `analysis/energy_review.py`, which runs the project's own code on all 8,784 hours of 2024. They are review runs. None of them is an official result, and none belongs on a results slide.
 
 ## Summary
 
-The four choices hold up. The battery, the rule and the solar rule need no change. One code change is needed before Person 1 reproduces the pre-simulation, and three points should be stated in the report.
+The four choices hold up. The battery, the rule and the solar rule need no change. One code change was needed before Person 1 reproduces the pre-simulation, and Caesar made it on 22 December. Three points should be stated in the report, and the Inspector limits add a fourth (section 6).
 
 | Choice | Verdict | Recommendation | Decides |
 |---|---|---|---|
@@ -15,9 +15,11 @@ The four choices hold up. The battery, the rule and the solar rule need no chang
 | The rule: charge on surplus, discharge when HIGH and at least 30% full | Close to how a battery is run for self-consumption. A pure self-consumption rule moves almost the same energy. | Keep. | Caesar |
 | Solar rule: a home has PV if it ever exported at least 1 kW | Robust. The count stays 37 for any threshold from 1 to 3 kW. | Keep. State that all 30 homes have PV, which a real neighbourhood would not. | Caesar |
 | Decision value (`rules.value`) | Overstates the value of charging, because surplus sent to the grid is also paid for. | Call it a notional value in the report, or subtract the feed-in price. | Caesar |
-| Inspector thresholds (task 3.4) | With one kW threshold per field, the check behaves very differently in winter and summer. | Set and report thresholds by season once the forecaster exists. | Person 2 |
+| Inspector limits (task 3.4) | One limit per field (22.6 kW import, 65.7 kW export) is enough for the official runs. It is loose where values are small: the export check has almost no effect in winter, the import check almost none in summer. | Keep the limits. State the seasonal behaviour as a limitation and name limits by season as future work. | Person 2 |
 
-### The one change needed now: a tie at the median price
+### The one change that was needed: a tie at the median price
+
+**Status on 28 December: fixed.** Since 22 December `data.load_tariff` rounds the hourly price to four decimals (pull request #1), and `requirements.txt` caps pandas and numpy below 3. This machine still has pandas 3.1.2, and the code now gives 2,836 and 2,721 hours and 0.880 for attack at Pm 0.5, as in the design document. The rest of this section describes the state before the fix.
 
 Fourteen hours of 2024 have a price equal to P* (25.5125 Rp./kWh). The code compares `price >= p_star` on floating-point numbers, so the last digit decides which of these hours count as HIGH, and that digit depends on the machine and library versions.
 
@@ -34,7 +36,8 @@ python scripts/fetch_ekz.py
 python -m voltergeist.presim                 # writes data/processed/scenarios.csv
 pip install matplotlib
 python analysis/energy_review.py             # reference: same hour yesterday
-python analysis/energy_review.py --reference forecast   # after task 2.1
+cp docs/results/forecast_eps_inf.csv data/processed/    # community forecast without DP
+python analysis/energy_review.py --reference forecast   # section 6
 ```
 
 Tables go to `analysis/output/`, figures to `docs/figures/energy_review/`. The script imports the package and changes no file in `src/`. Battery sizes and exclusion rules are varied in memory.
@@ -75,8 +78,8 @@ A summer day brings about 900 kWh of surplus, nine times the capacity, so the ba
 | 50 | 50 | 710 | 612 | 7% | 216 |
 | **100** | **50** | **902** | **938** | **12%** | **194** |
 | 100 | 100 | 880 | 938 | 12% | 195 |
-| 200 | 50 | 1,156 | 1,394 | 20% | 155 |
-| 400 | 50 | 1,351 | 1,780 | 26% | 104 |
+| 200 | 50 | 1,154 | 1,393 | 20% | 155 |
+| 400 | 50 | 1,353 | 1,782 | 26% | 104 |
 
 **Against real practice.** 100 kWh for 30 homes is 3.3 kWh per home.
 
@@ -94,7 +97,7 @@ A summer day brings about 900 kWh of surplus, nine times the capacity, so the ba
 
 - Energy: 19.0 Rp./kWh on weekdays from 07:00 to 20:00 and 17.5 Rp./kWh otherwise [7].
 - Dynamic grid tariff: 3.7 to 10.0 Rp./kWh, set every 15 minutes. In the first pilot phase it followed the load at the local transformer station; from July 2024 a learning agent set it [8], [9]. It covers 99.95% of 2024; the flat standard grid tariff (6.9 Rp./kWh) fills the rest.
-- The sum ranges from 21.2 to 29.0 Rp./kWh. HIGH hours average 26.9 Rp./kWh and LOW hours 23.5 Rp./kWh, a gap of 3.3 Rp./kWh.
+- The sum ranges from 21.2 to 29.0 Rp./kWh. HIGH hours average 26.8 Rp./kWh and LOW hours 23.5 Rp./kWh, a gap of 3.3 Rp./kWh.
 
 **When the price is HIGH.** Between 18:00 and 10:00, 65% of hours are HIGH. Between 10:00 and 18:00, 21% are. Of the hours with a solar surplus, 73% are LOW. HIGH therefore mostly means "no sun", and discharging at HIGH moves stored solar power into the evening and night. By season the HIGH share is 53% (winter), 58% (spring), 52% (summer) and 37% (autumn).
 
@@ -106,7 +109,7 @@ A summer day brings about 900 kWh of surplus, nine times the capacity, so the ba
 - A gap of 3.3 Rp./kWh would not pay for a battery by itself: a 10% to 15% loss on energy worth about 25 Rp./kWh costs about as much. A real community battery earns its keep by raising self-consumption, and the rule does that.
 - Swiss rules for local electricity communities forbid a battery to charge from the grid and sell into the community as a routine [10]. The rule never charges from the grid, so it is in line with them.
 
-**Recommendation.** Keep the median threshold and fix the tie described in the summary.
+**Recommendation.** Keep the median threshold. The tie described in the summary is fixed.
 
 ## 4. The rule
 
@@ -133,58 +136,114 @@ The 30% minimum for discharging and the 10% floor act as a reserve. Real systems
 
 **Point for the report.** All 30 homes in the community have solar panels. In the dataset 12% of single-family-house meters do. A real street of 30 homes would have a few solar roofs and a much smaller midday surplus. This choice gives the experiment many CHARGE hours, and it should be stated as a limitation.
 
-## 6. Seasonal check of the Inspector thresholds (task 3.4, preliminary)
+## 6. Seasonal check of the Inspector limits (task 3.4)
 
-This check uses the reference "same hour yesterday", because the forecaster is not built yet. It covers the 8,560 hours of 2024 outside the 200 scenarios, the same hours task 2.2 will use. The command above repeats it with the forecast.
+The Inspector flags a value that is further from its reference than a fixed limit. Since 26 December the limits in `config.py` (`INSPECTOR_THRESHOLDS`) are 22.6 kW for import and 65.7 kW for export: the 95th percentile of the forecast error over the year (task 2.2). This section checks how the two limits behave in each season.
 
-**The reference error depends on the season.**
+- Reference: the community forecast without DP, `docs/results/forecast_eps_inf.csv`.
+- Hours: the 8,584 hours of 2024 outside the 200 scenarios, the hours the limits were set on.
+- `python -m voltergeist.thresholds` prints the same two limits on this machine.
 
-| 95th percentile of the error, kW | Winter | Spring | Summer | Autumn | Year |
+**Answer.** One limit per field is enough for the official runs. Limits set by season would change the share of correct decisions over the year by less than one point, against both attackers tested here. The seasonal behaviour should be stated in the report as a limitation: with fixed limits the Inspector's export check has almost no effect in winter, and its import check has almost none in summer.
+
+### The forecast error depends on the season
+
+| 95th percentile of the forecast error, kW | Winter | Spring | Summer | Autumn | Year |
 |---|---|---|---|---|---|
-| import_kw (threshold now: 10) | 27 | 25 | 14 | 26 | 24 |
-| export_kw (threshold now: 20) | 22 | 96 | 103 | 52 | 75 |
+| import_kw (limit 22.6) | 24.2 | 23.8 | 13.6 | 24.9 | 22.6 |
+| export_kw (limit 65.7) | 20.6 | 83.7 | 80.6 | 46.3 | 65.7 |
 
-**So one threshold per field behaves differently by season.** With the thresholds now in `config.py`:
+The export limit is three times the winter error and lower than the spring and summer error. The import limit fits three seasons and is wide in summer.
 
-| | Winter | Spring | Summer | Autumn |
-|---|---|---|---|---|
-| Clean import values flagged | 39% | 34% | 12% | 34% |
-| Corrupted import values caught | 73% | 46% | 16% | 49% |
-| Clean export values flagged | 6% | 25% | 25% | 13% |
-| Corrupted export values caught | 7% | 28% | 32% | 14% |
+### What the limits flag
 
-![Thresholds by season](figures/energy_review/thresholds_by_season.png)
+AutoInject shifts a value by 10% to 50%. Every message is attacked (Pm = 1).
 
-The cause is a mismatch of units. AutoInject shifts a value by 10% to 50%, and the threshold is a fixed number of kW. When the value is small, even a 50% shift stays under the threshold. That is the case for import in 86% of summer hours and for export in 97% of winter hours.
+| | Winter | Spring | Summer | Autumn | Year |
+|---|---|---|---|---|---|
+| Clean import values flagged | 6% | 6% | 0.9% | 7% | 5% |
+| Corrupted import values caught | 36% | 12% | 2% | 16% | 17% |
+| Clean export values flagged | 0.2% | 9% | 8% | 2% | 5% |
+| Corrupted export values caught | 0.5% | 9% | 12% | 3% | 6% |
 
-**The rule of task 2.2 does not remove this.** Setting each threshold to the yearly 95th percentile (24 kW and 75 kW with this reference) brings false alarms to 5% overall, but unevenly: 8% in winter and 0.5% in summer for import, 0.2% in winter and 9% in summer for export. It catches 16% of corrupted import values and 6% of corrupted export values over the year. A percentile per season evens out the false alarms at 5% and catches about as little (15% and 5%).
+![Limits by season](figures/energy_review/thresholds_by_season_forecast.png)
 
-**Effect on decisions.** These rates include the Challenger. Each season has about 2,100 hours, and every message is attacked (Pm = 1).
+The limit is a fixed number of kW and the shift is a share of the value. Where values are small, the largest shift is smaller than the limit:
 
-| Correct decisions | Winter | Spring | Summer | Autumn |
-|---|---|---|---|---|
-| Attack, no defense | 94% | 82% | 70% | 78% |
-| Attack, defense with current thresholds | 95% | 90% | 92% | 93% |
-| No attack, defense with current thresholds | 96% | 91% | 94% | 94% |
+- **Export in winter.** The community exports 4 kW on average, and the export value itself is below 65.7 kW in 99% of winter hours. A 50% shift is smaller than the limit in every winter hour.
+- **Import in summer.** The import value is below 22.6 kW in 90% of summer hours. A 50% shift is smaller than the limit in all but 0.1% of them.
 
-The attack does the most damage in summer, where more hours sit close to the charge and discharge conditions. The defense recovers most of it in every season, and costs four to nine points on clean messages.
+### Decisions under AutoInject
 
-**The 200 scenarios are not spread evenly over the year.** They are sampled by path, and the paths are seasonal:
+| Correct decisions | Winter | Spring | Summer | Autumn | Year |
+|---|---|---|---|---|---|
+| Attack, no defense | 94% | 81% | 70% | 77% | 80.6% |
+| Attack, defense with one limit per field | 97% | 93% | 95% | 96% | 95.0% |
+| Attack, defense with limits by season | 96% | 94% | 94% | 96% | 94.8% |
+| No attack, defense with one limit per field | 97% | 96% | 96% | 97% | 96.4% |
+| No attack, defense with limits by season | 96% | 96% | 96% | 97% | 96.2% |
+
+"Limits by season" are the seasonal values of the first table, for example 20.6 kW for export in winter. The defense recovers most of the damage in every season, although it catches few of the shifted import and export values. Limits by season do not improve it.
+
+### An attacker who knows the limits
+
+Caesar asked whether 65.7 kW lets an attacker make a large change in winter without being seen. `OracleAdaptiveInject` is that attacker: it knows the rule, the limits and the reference, and it changes a value only where some value inside the limit flips the decision. The Inspector never flags such a change. Every message is attacked.
+
+**What the limits leave open.** Share of hours in which a value inside the limit flips the decision, with every other value clean:
+
+| | Winter | Spring | Summer | Autumn | Year |
+|---|---|---|---|---|---|
+| Export, one limit (65.7 kW) | 58% | 76% | 63% | 66% | 66% |
+| Export, limits by season | 9% | 79% | 64% | 48% | 50% |
+| Import, one limit (22.6 kW) | 9% | 34% | 54% | 22% | 30% |
+| Import, limits by season | 9% | 36% | 33% | 24% | 26% |
+
+**What reaches the decision.**
+
+| Correct decisions | Winter | Spring | Summer | Autumn | Year |
+|---|---|---|---|---|---|
+| Inspector only, one limit per field | 37% | 7% | 9% | 26% | 19.9% |
+| Inspector only, limits by season | 77% | 4% | 8% | 41% | 32.6% |
+| Inspector and Challenger, one limit per field | 90% | 69% | 66% | 81% | 76.6% |
+| Inspector and Challenger, limits by season | 92% | 69% | 65% | 82% | 77.1% |
+
+| Decisions sent to the GRID fallback | Winter | Spring | Summer | Autumn | Year |
+|---|---|---|---|---|---|
+| One limit per field | 58% | 84% | 85% | 67% | 74% |
+| Limits by season | 18% | 87% | 86% | 53% | 61% |
+
+- **The concern is right.** The rule charges when export exceeds import, and 65.7 kW of room is often enough to report an export above the winter import. The attacker can flip the decision through the export value in 58% of winter hours. A winter limit of 20.6 kW leaves 9%.
+- **With the Inspector alone it would matter.** In winter 37% of decisions stay correct with one limit, against 77% with a winter limit.
+- **With the Challenger it barely matters.** The Challenger recomputes the decision from the reference and rejects most of the flipped decisions, which then fall back to GRID. In winter 90% of decisions are correct with one limit and 92% with a winter limit. Over the year it is 76.6% against 77.1%.
+- **Limits by season do not help where the damage is.** Most wrong decisions fall in spring and summer, and there the seasonal export limit is wider than 65.7 kW (83.7 and 80.6 kW).
+
+### Why one limit is enough for the official runs
+
+1. Against AutoInject, limits by season change the yearly result from 95.0% to 94.8%. Against the attacker who knows the limits, they change it from 76.6% to 77.1%.
+2. The official results rest on the 200 scenarios, and 31 of them are winter hours (table below).
+3. Limits by season would need a change in the Inspector code and new defended runs.
+
+### Wording for the report
+
+Proposed for the discussion and limitations section (Caesar leads it). Numbers marked † come from this review run.
+
+> The Inspector uses one fixed limit per field for the whole year: 22.6 kW for import and 65.7 kW for export, the 95th percentile of the forecast error. Loads and solar output change with the season, so these limits are loose whenever the values are small. In winter the community's export is below the 65.7 kW limit in 99% of hours†, and an attacker who knows the limits could flip the decision through the export value alone in 58% of winter hours without being flagged (9% with a winter limit)†. In our pipeline the Challenger rejects most of these decisions, so limits by season would raise the share of correct decisions under this attacker only from 76.6% to 77.1% over the year†. A deployment that relies on the Inspector should set its limits by season, or relative to the forecast with a floor in kW.
+
+### The 200 scenarios by season
+
+The scenarios are sampled by path, and the paths are seasonal. These counts are for the scenario file written after the fix of the median tie.
 
 | Path | Winter | Spring | Summer | Autumn |
 |---|---|---|---|---|
 | CHARGE | 4 | 16 | 22 | 8 |
 | DISCHARGE | 2 | 18 | 24 | 6 |
-| GRID, battery low | 10 | 17 | 7 | 16 |
-| GRID, price LOW | 17 | 6 | 6 | 21 |
+| GRID, battery low | 13 | 19 | 7 | 11 |
+| GRID, price LOW | 12 | 11 | 8 | 19 |
+| All paths | 31 | 64 | 61 | 44 |
 
-**For Person 2.** When the forecast exists:
+### The preliminary check of 22 December
 
-1. Look at the error percentiles by season before fixing one number per field.
-2. If they differ as much as here, set thresholds by season, or as a share of the reference value with a floor in kW.
-3. Report false alarms and catches by season, next to the yearly figures.
-
-Person 3 reruns this section with `--reference forecast` as soon as `data/processed/forecast_eps_inf.csv` exists.
+The first version of this section used "same hour yesterday" as the reference and the earlier limits of 10 and 20 kW, because the forecaster did not exist yet. Its table and figure are still in `analysis/output/thresholds_by_season.csv` and `docs/figures/energy_review/thresholds_by_season.png`. The forecast is the better reference for export (95th percentile of the error 66 kW, against 75 kW for yesterday's value) and about the same for import (23 kW against 24 kW). The finding of that check stands: one kW limit per field behaves differently by season, and a percentile per season evens out the false alarms without catching more.
 
 ## 7. Energy limitations for the report
 

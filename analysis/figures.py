@@ -150,7 +150,7 @@ def thresholds(folder: Path, checks: pd.DataFrame, seasons, reference: str, suff
     fig.subplots_adjust(left=0.085, right=0.985, top=0.86, bottom=0.065, hspace=0.85, wspace=0.2)
     x = np.arange(len(seasons))
     for col, field in enumerate(("import_kw", "export_kw")):
-        # top: size of the reference error against the threshold
+        # top: size of the reference error against the limit in config.py
         ax = axes[0, col]
         p95 = checks.loc[list(seasons), f"{field}_err_p95"].to_numpy(dtype=float)
         thr = float(checks.loc["Year", f"config_{field}_threshold"])
@@ -163,12 +163,12 @@ def thresholds(folder: Path, checks: pd.DataFrame, seasons, reference: str, suff
             column(ax, xi, v, width, BLUE)
             ax.text(xi, v + ax.get_ylim()[1] * 0.02, f"{v:.0f}", ha="center", va="bottom", fontsize=8.5)
         ax.axhline(thr, color=INK2, linewidth=1.5, linestyle=(0, (4, 2.7)), zorder=3)
-        ax.text(len(seasons) + 0.3, thr + ax.get_ylim()[1] * 0.035, f"threshold\n{thr:.0f} kW",
+        ax.text(len(seasons) + 0.3, thr + ax.get_ylim()[1] * 0.035, f"limit\n{thr:g} kW",
                 ha="right", va="bottom", color=INK2, fontsize=8.5, linespacing=1.1)
         ax.set_title(f"{field}: 95th percentile of the reference error, kW")
         ax.axhline(0, color=AXIS, linewidth=0.8)
 
-        # bottom: what the config threshold does with clean and corrupted values
+        # bottom: what that limit does with clean and corrupted values
         ax = axes[1, col]
         clean = checks.loc[list(seasons), f"config_{field}_false_alarm"].to_numpy(dtype=float)
         caught = checks.loc[list(seasons), f"config_{field}_recall"].to_numpy(dtype=float)
@@ -184,7 +184,7 @@ def thresholds(folder: Path, checks: pd.DataFrame, seasons, reference: str, suff
             column(ax, xi + step, b, width, ORANGE)
             ax.text(xi - step, a + 0.02, f"{a:.0%}", ha="center", va="bottom", fontsize=8)
             ax.text(xi + step, b + 0.02, f"{b:.0%}", ha="center", va="bottom", fontsize=8)
-        ax.set_title(f"{field}: what the {thr:.0f} kW threshold flags")
+        ax.set_title(f"{field}: what the {thr:g} kW limit flags")
         ax.axhline(0, color=AXIS, linewidth=0.8)
     legend_y = axes[1, 0].get_position().y1 + 0.115
     fig.legend(handles=[Patch(color=BLUE, label="Clean values flagged (false alarm)"),
