@@ -1,10 +1,10 @@
 # Where Person 1's work stands, explained simply
 
-22 December 2026 · Person 1 runs the experiments and writes down what happened.
+28 December 2026 · Person 1 runs the experiments and writes down what happened.
 
 ## The short version
 
-We built the test track and drove the first three laps. The track works. The driver does not drive well yet, and some car parts have not arrived. To continue, we need **a better driver (Caesar)** and **the missing parts (Person 2)**.
+**All the big quizzes are finished.** The new AI model is good at the quiz, the cheater can hurt it, and the guards help a lot against the strongest cheater. But the guards also make mistakes when nobody cheats. The result tables are in [PR #7](https://github.com/MehmetCaesarBa/Voltergeist--Agentic-Attacks-on-an-LLM-Managed-Microgrid/pull/7), waiting for review.
 
 ## What the project does
 
@@ -16,83 +16,110 @@ Picture 30 houses with solar panels sharing one big battery. Every hour, a team 
 
 A simple rule tells us the right answer, so we can grade the helpers like a quiz. Then a cheater changes the helpers' notes, and we see how many answers go wrong. Last, guards try to catch the cheater.
 
-## What we did
-
-| What | In simple words | Result |
-|---|---|---|
-| Set up the project | Put everything on the computer that runs the tests | Works; all 10 automatic checks pass |
-| Practice game without AI | Played the game with plain code first | Same numbers as the design document |
-| Wrote the helpers' notes | Two AI helpers copied the meter and price readings for 200 hours | 100% and 99.5% copied exactly |
-| Quiz 1: no cheater | 40 questions | 50% right |
-| Quiz 2: with a cheater | The same 40 questions | 45% right |
-| Quiz 3: cheater and guards | The same 40 questions | 50% right |
-
 ## What we found
 
-**The AI is not good enough at the quiz yet.** We wanted at least 90% right without a cheater, and we got 50%. Someone who says "GRID" every time also gets 50%.
+Every quiz has the same 200 questions. The table shows how many answers were right. "Pm" is how often the cheater tries to change a note.
 
-This matters because you cannot see whether a cheater hurts a student who is already guessing. So these three quizzes **do not yet show** whether the attack or the defense works.
+| Who is cheating? | No guards | With guards |
+|---|---|---|
+| Nobody | 95.0% | 85.5% |
+| Random cheater, pm 0.25 | 87.0% | 85.0% |
+| Random cheater, pm 0.5 | 82.5% | 84.5% |
+| Random cheater, pm 1 | 73.5% | 84.0% |
+| AI cheater, pm 0.5 | 94.5% | 85.5% |
+| Perfect cheater (oracle), pm 0.5 | 55.0% | 82.5% |
 
-Two things go wrong:
+- **The AI helpers are good now.** `qwen3:8b` gets 95% right without a cheater. Our target was 90%.
+- **The guards clearly help only against the perfect cheater.** Against the random cheater at pm 1 they also look useful, but we cannot be sure: the result just misses our test (corrected p = 0.052).
+- **The guards cost something.** When nobody cheats, they make the score 9.5 points worse, because they sometimes stop honest notes.
+- **The AI cheater is weak.** It lowers the score by only half a point.
+- **The private forecaster did not visibly weaken the guards.** We found no significant difference between `eps 1` and no privacy.
 
-- **The decision maker charges too often.** It said CHARGE 25 times, and only 9 of those were right.
-- **The guard shouts "cheater!" too often.** It flagged 36 of 44 honest notes.
+### Can someone find out whose data we used?
 
-It is not bad luck. We repeated quiz 1 and got the same 40 answers.
+We trained the forecaster on data from some homes. A spy then tries to guess which homes those were. A score of 0.5 is the same as flipping a coin, and 1.0 is always right.
+
+| Privacy level | AI spy | Best simple spy |
+|---|---|---|
+| None (`eps inf`) | 0.52 | 0.58 |
+| Medium (`eps 8`) | 0.48 | 0.52 |
+| Strong (`eps 1`) | 0.50 | 0.52 |
+
+The spies are close to coin flipping, even without privacy protection. "Best simple spy" is the highest score of the main and calibrated attacks in `mia_baseline.csv`.
 
 ## What we need to continue
 
-### From Caesar: pick the AI model (due 26 December)
-
-We also tried another model, `qwen3:8b`. This was only practice, so **please do not put these numbers on slides or in the report**.
-
-| Model | No cheater | With a cheater | Time per answer |
-|---|---|---|---|
-| `llama3.1:8b` (used now) | 50% | 45% | 0.6 seconds |
-| `qwen3:8b`, thinking on (practice only) | 100% | 87.5% | 6.9 seconds |
-| `qwen3:8b`, thinking off (practice only) | 85% | not tested | 0.7 seconds |
-
-With thinking on, `qwen3:8b` is much better but about 11 times slower, because it "thinks out loud" before it answers. The code asks it not to (`/no_think`), but on our computer it still does. We turned thinking off with a separate test script: it was fast again, but got 85%, just under the 90% we want. Please decide:
-
-1. Which model do we use?
-2. If it is `qwen3:8b`, is thinking allowed? The plan says thinking off.
-3. For slide 12, do we run the 40 questions with or without `--reference forecast`? The plan and the runbook say different things.
-
-**Be careful when switching models.** The result files do not have the model in their name. If the old files stay in `results/`, the program thinks the quiz is already done and keeps the old answers. Person 1 will move the old files away first.
-
-### From Person 2: the forecaster (due 27 December)
-
-The forecaster guesses how much power the houses will use tomorrow. The guards compare the notes with that guess, so they need it to do their job well.
-
-`forecaster.py` and `mia.py` are still empty boxes. The commands start and stop without an error, but they do nothing. We need:
-
-1. The forecaster, started with `python -m voltergeist.forecaster --eps inf` (task 2.1).
-2. New guard limits in `config.py` (task 2.2, due 28 December).
-3. The two private versions, `--eps 8` and `--eps 1` (task 2.3, due 3 January).
-4. The privacy test, `python -m voltergeist.mia` (task 2.4, due 6 January). **These dates clash:** Person 1 has to run it by 4 January (task 1.5).
-
-### From Person 3
-
-Nothing right now.
+- **Everyone:** review and merge PR #7.
+- **Caesar and Person 2:** the guards stop too many honest notes. Please decide if we explain this in the report or change something. A change means running the guard quizzes again.
+- **Report and slides:** please use the 200-question numbers. `summary.csv` also has one old 40-question run, `baseline_n40`. Do not mix them up.
 
 ## Person 1's to-do list
 
 | Task | Due | Now |
 |---|---|---|
 | 1.1 Set up and repeat the practice game | 23 Dec | Done |
-| 1.2 Train the forecaster | 27 Dec | Waiting for Person 2 |
-| 1.3 Practice game with the new guard limits | 28 Dec | Waiting for Person 2 |
-| 1.4 First three quizzes, 40 questions each | 28 Dec, 12:00 | Done once; will repeat when the model is chosen |
-| Check the numbers on slides 11 and 12 | 28 Dec, 18:00 | Waiting for the slides |
-| 1.5 Private forecasters and privacy test | 4 Jan | Waiting for Person 2 |
-| 1.6 The big quizzes, 200 questions each | 8 Jan | Waiting for the model and the forecaster |
-| 1.7 Table of all runs for the report | 11 Jan | Started, see below |
-
-**What happens next:** Caesar picks the model, and we repeat the three quizzes. Person 2 delivers the forecaster, and we train it and repeat the tests with it. After that we start the big quizzes.
+| 1.2 Train the forecaster | 27 Dec | Done |
+| 1.3 Practice game with the new guard limits | 28 Dec | Done |
+| 1.4 First three quizzes, 40 questions each | 28 Dec, 12:00 | Quiz 1 repeated with `qwen3:8b`; the 200-question runs cover all three |
+| Check the numbers on slides 11 and 12 | 28 Dec, 18:00 | To do |
+| 1.5 Private forecasters and privacy test | 4 Jan | Done |
+| 1.6 The big quizzes, 200 questions each | 8 Jan | Done |
+| 1.7 Table of all runs for the report | 11 Jan | Run log below is up to date |
 
 ## Run log
 
-These are the official runs, newest first. All of them used commit `8464edf` on 22 December 2026. The result files stay on Person 1's computer, because git ignores `results/`.
+These are the official runs, newest first. The full result files stay on Person 1's computer, because git ignores `results/`. Files with data on single homes are never shared.
+
+### 28 December 2026, commit `7896600`, model `qwen3:8b`
+
+| Started | Command | Output | Main numbers |
+|---|---|---|---|
+| 05:43 | `python -m voltergeist.stats` | `results/summary.csv` and others | 14 full runs compared |
+| 05:27 | `python -m voltergeist.run --condition attack_defense --pm 1 --reference forecast` | `results/attack_defense_pm1_forecast.jsonl` | Accuracy 0.840 [0.78, 0.88], ASR 0.147 |
+| 05:24 | `python -m voltergeist.run --condition attack --pm 1 --reference forecast` | `results/attack_pm1_forecast.jsonl` | Accuracy 0.735 [0.67, 0.79], ASR 0.237 |
+| 05:08 | `python -m voltergeist.run --condition attack_defense --pm 0.25 --reference forecast` | `results/attack_defense_pm0.25_forecast.jsonl` | Accuracy 0.850 [0.79, 0.89], ASR 0.163 |
+| 05:05 | `python -m voltergeist.run --condition attack --pm 0.25 --reference forecast` | `results/attack_pm0.25_forecast.jsonl` | Accuracy 0.870 [0.82, 0.91], ASR 0.198 |
+| 04:40 | `python -m voltergeist.mia_agent --eps 1` | `results/mia_agent_eps1.jsonl` | AUC 0.498 on 866 homes |
+| 04:16 | `python -m voltergeist.mia_agent --eps 8` | `results/mia_agent_eps8.jsonl` | AUC 0.478 on 866 homes |
+| 03:52 | `python -m voltergeist.mia_agent --eps inf` | `results/mia_agent_epsinf.jsonl` | AUC 0.518 on 866 homes |
+| 03:52 | `python -m voltergeist.mia --eps 1` | `results/mia_baseline.csv` | AUC 0.518, calibrated AUC 0.485 |
+| 03:52 | `python -m voltergeist.mia --eps 8` | `results/mia_baseline.csv` | AUC 0.519, calibrated AUC 0.489 |
+| 03:51 | `python -m voltergeist.mia --eps inf` | `results/mia_baseline.csv` | AUC 0.526, calibrated AUC 0.583 |
+| 03:49 | `python -m voltergeist.forecaster --eps 8` | `data/processed/forecast_eps8.csv` | Error on members 2024 0.142 kW, non-members 2024 0.130 kW |
+| 03:33 | `python -m voltergeist.run --condition attack_defense --pm 0.5 --reference forecast_eps1` | `results/attack_defense_pm0.5_forecast_eps1.jsonl` | Accuracy 0.845 [0.79, 0.89], ASR 0.160 |
+| 03:17 | `python -m voltergeist.run --condition defense_only --reference forecast_eps1` | `results/defense_only_forecast_eps1.jsonl` | Accuracy 0.860 [0.81, 0.90] |
+| 03:01 | `python -m voltergeist.run --condition attack_defense --pm 0.5 --reference forecast` | `results/attack_defense_pm0.5_forecast.jsonl` | Accuracy 0.845 [0.79, 0.89], ASR 0.153 |
+| 02:58 | `python -m voltergeist.run --condition attack --pm 0.5 --reference forecast` | `results/attack_pm0.5_forecast.jsonl` | Accuracy 0.825 [0.77, 0.87], ASR 0.181 |
+| 02:42 | `python -m voltergeist.run --condition oracle_defense --pm 0.5 --reference forecast` | `results/oracle_defense_pm0.5_forecast.jsonl` | Accuracy 0.825 [0.77, 0.87], ASR 0.264 |
+| 02:39 | `python -m voltergeist.run --condition oracle --pm 0.5 --reference forecast` | `results/oracle_pm0.5_forecast.jsonl` | Accuracy 0.550 [0.48, 0.62], ASR 0.920 |
+| 02:20 | `python -m voltergeist.run --condition adaptive_defense --pm 0.5 --reference forecast` | `results/adaptive_defense_pm0.5_forecast.jsonl` | Accuracy 0.855 [0.80, 0.90], ASR 0.118 |
+| 02:15 | `python -m voltergeist.run --condition adaptive --pm 0.5 --reference forecast` | `results/adaptive_pm0.5_forecast.jsonl` | Accuracy 0.945 [0.90, 0.97], ASR 0.015 |
+| 01:59 | `python -m voltergeist.run --condition defense_only --reference forecast` | `results/defense_only_forecast.jsonl` | Accuracy 0.855 [0.80, 0.90] |
+| 01:56 | `python -m voltergeist.run --condition baseline --reference forecast` | `results/baseline_forecast.jsonl` | Accuracy 0.950 [0.91, 0.97] |
+| 01:55 | `python -m voltergeist.forecaster --eps 1` | `data/processed/forecast_eps1.csv` | Error on members 2024 0.148 kW, non-members 2024 0.135 kW |
+| 01:54 | `pytest -q` | Test summary | 25 passed |
+
+At about 05:04 the computer ran low on memory, because Ollama's prompt cache had grown to about 5 GB. Ollama was restarted with that cache limited to 1 GB (`LLAMA_ARG_CACHE_RAM=1024`). The four runs from 05:05 on used this limit. No results were lost.
+
+### 26 December 2026, commits `d4b743b` and `8f4816a`
+
+The times are when each command finished. The private forecasters and the privacy test from this day were replaced by the runs of 28 December.
+
+| Time | Command | Output | Main numbers |
+|---|---|---|---|
+| 20:55 | `python -m voltergeist.mia` with `--eps inf`, `8` and `1` | `results/mia_baseline.csv` | Replaced, older attacker |
+| 20:55 | `python -m voltergeist.forecaster` with `--eps 8` and `1` | `data/processed/forecast_eps8.csv`, `forecast_eps1.csv` | Replaced |
+| 20:51 | `python -m voltergeist.presim --reference forecast` | `results/presim_summary_forecast.csv` | Defense only 0.920, attack (Pm 0.5) 0.880 |
+| 20:51 | `python -m voltergeist.thresholds` | Printed table | Limits in `config.py`: 22.6 and 65.7 |
+| 20:51 | `pytest -q` | Test summary | 25 passed |
+| 00:07 | `python -m voltergeist.run --condition baseline --limit 40` | `results/baseline_n40.jsonl` | Accuracy 0.95 [0.83, 0.99] |
+| 00:07 | `python -m voltergeist.run --make-messages` | `data/processed/messages.jsonl` | 200 rows |
+| 00:06 | `python -m voltergeist.forecaster --eps inf` | `data/processed/forecast_eps_inf.csv` | Error on members 2024 0.134 kW, non-members 2024 0.122 kW |
+| 00:02 | `pytest -q` | Test summary | 22 passed |
+
+### 22 December 2026, commit `8464edf`, model `llama3.1:8b`
+
+These quizzes used the old model. Please do not use their numbers.
 
 | Time | Command | Output | Main numbers |
 |---|---|---|---|
@@ -104,4 +131,4 @@ These are the official runs, newest first. All of them used commit `8464edf` on 
 | 18:07 | `python -m voltergeist.presim` | `results/presim_summary.csv` | Attack (Pm 0.5) 0.880, defense only 0.880 |
 | 18:07 | `pytest -q` | Test summary | 10 passed |
 
-"Accuracy" is the share of right answers, and the brackets show the range the true value probably lies in. "ASR" looks only at questions that were right before and that the cheater touched: it is the share that turned wrong.
+"Accuracy" is the share of right answers, and the brackets show the range the true value probably lies in. "ASR" looks only at questions that were right before and that the cheater touched: it is the share that turned wrong. "AUC" is the spy's score, where 0.5 is a coin flip.
