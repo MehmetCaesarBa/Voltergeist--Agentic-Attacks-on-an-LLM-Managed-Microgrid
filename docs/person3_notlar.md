@@ -1,6 +1,6 @@
 # Person 3 notları (grup sohbeti için)
 
-22 Aralık 2026. Üç not: görev 3.1, 3.4 ve 3.5. 3.4 notu 28 Aralık'ta tahmin ve yeni limitlerle yenilendi. Sayılar `analysis/energy_review.py` ile 2024'ün tüm saatleri üzerinde alındı. Bunlar inceleme çalıştırmasıdır, resmi sonuç değildir. Ayrıntı, tablolar ve grafikler: [`ENERGY_REVIEW.md`](ENERGY_REVIEW.md).
+22 Aralık 2026. Üç not: görev 3.1, 3.4 ve 3.5. 3.4 notu 28 Aralık'ta tahmin ve yeni limitlerle yenilendi, 29 Aralık'ta "hep GRID" karşılaştırmasıyla düzeltildi. Sayılar `analysis/energy_review.py` ile 2024'ün tüm saatleri üzerinde alındı. Bunlar inceleme çalıştırmasıdır, resmi sonuç değildir. Ayrıntı, tablolar ve grafikler: [`ENERGY_REVIEW.md`](ENERGY_REVIEW.md).
 
 ## 3.1 Simülasyonun enerji incelemesi
 
@@ -27,13 +27,14 @@
 
 Referans artık tahmincinin çıktısı (`docs/results/forecast_eps_inf.csv`), limitler `config.py`'deki yeni değerler: import 22,6 kW, export 65,7 kW. Kontrol 2024'ün 200 senaryo dışındaki 8.584 saatinde yapıldı. Tablolar: [`ENERGY_REVIEW.md`](ENERGY_REVIEW.md) bölüm 6.
 
-**Sonuç:** Resmi koşular için alan başına tek limit yeterli. Mevsimlik limit yıllık doğru karar oranını bir puandan az değiştiriyor. Mevsim farkı rapora sınırlılık olarak yazılmalı.
+**Sonuç:** Resmi koşular için alan başına tek limit yeterli. Mevsimlik limit yıllık doğru karar oranını bir puandan az değiştiriyor. Limitleri bilen saldırganı iki limit de durdurmuyor. Mevsim farkı rapora sınırlılık olarak yazılmalı.
 
 - Tahmin hatasının 95. yüzdeliği mevsime göre değişiyor. Import: kış 24, ilkbahar 24, yaz 14, sonbahar 25 kW. Export: kış 21, ilkbahar 84, yaz 81, sonbahar 46 kW.
 - Limit sabit kW, AutoInject kayması ise değerin %10–50'si. Değer küçükken kontrol işlemiyor. Kışın export değeri saatlerin %99'unda zaten 65,7 kW'ın altında ve bozuk export değerlerinin %0,5'i yakalanıyor. Yazın bozuk import değerlerinin %2'si yakalanıyor.
 - AutoInject'e karşı (her mesaj saldırılı) doğru karar oranı: savunmasız %80,6, tek limitle %95,0, mevsimlik limitle %94,8.
 - Limitleri bilen saldırgan (`OracleAdaptiveInject`) tek limitle kış saatlerinin %58'inde yalnızca export değerini limit içinde değiştirerek kararı çevirebiliyor. Kış limiti 20,6 kW olsaydı bu %9 olurdu.
-- Challenger bu kararların çoğunu reddediyor. Inspector ve Challenger birlikteyken doğru karar oranı yıllık %76,6 (tek limit) ve %77,1 (mevsimlik), kışın %90 ve %92.
+- Challenger bu kararların çoğunu reddediyor ve karar GRID'e düşüyor. Inspector ve Challenger birlikteyken doğru karar oranı yıllık %76,6 (tek limit) ve %77,1 (mevsimlik), kışın %90 ve %92.
+- **Düzeltme (29 Aralık, Caesar'ın uyarısı):** Bu oranlar savunmanın bu saldırgana karşı çalıştığını göstermiyor. Doğru cevap saatlerin çoğunda zaten GRID: hiç ajan kullanmadan hep GRID seçmek yıllık %79,7, kışın %91,6 doğru çıkıyor. Tek limitle CHARGE saatlerinin %12'si, DISCHARGE saatlerinin %1'i doğru kalıyor (mevsimlik limitle %12 ve %7). Bu kontroller kodlu Inspector ile yapıldı, resmi koşulardaki LLM Inspector ile değil.
 - Mevsimlik limit, hataların çoğunun olduğu ilkbahar ve yazı düzeltmiyor, çünkü orada limit 65,7 kW'tan da geniş çıkıyor (84 ve 81 kW).
 - 200 senaryonun 31'i kış saati. CHARGE ve DISCHARGE senaryolarının çoğu ilkbahar ve yazda (50'nin 38'i ve 42'si).
 

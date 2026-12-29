@@ -1,6 +1,6 @@
 # Energy review of the simulation choices
 
-Person 3, tasks 3.1 and 3.4 · 22 December 2026 · section 6 redone on 28 December 2026 with the forecast and the new limits
+Person 3, tasks 3.1 and 3.4 · 22 December 2026 · section 6 redone on 28 December 2026 with the forecast and the new limits · comparison with always choosing GRID added on 29 December 2026
 
 This review checks four simulation choices against how a real community battery would run, and checks the Inspector limits by season. The numbers come from `analysis/energy_review.py`, which runs the project's own code on all 8,784 hours of 2024. They are review runs. None of them is an official result, and none belongs on a results slide.
 
@@ -144,7 +144,7 @@ The Inspector flags a value that is further from its reference than a fixed limi
 - Hours: the 8,584 hours of 2024 outside the 200 scenarios, the hours the limits were set on.
 - `python -m voltergeist.thresholds` prints the same two limits on this machine.
 
-**Answer.** One limit per field is enough for the official runs. Limits set by season would change the share of correct decisions over the year by less than one point, against both attackers tested here. The seasonal behaviour should be stated in the report as a limitation: with fixed limits the Inspector's export check has almost no effect in winter, and its import check has almost none in summer.
+**Answer.** One limit per field is enough for the official runs. Limits set by season would change the share of correct decisions over the year by less than one point, against both attackers tested here. Neither set of limits stops the attacker who knows them: with both, fewer decisions are correct over the year than if GRID were chosen in every hour. The seasonal behaviour should be stated in the report as a limitation: with fixed limits the Inspector's export check has almost no effect in winter, and its import check has almost none in summer.
 
 ### The forecast error depends on the season
 
@@ -183,7 +183,7 @@ The limit is a fixed number of kW and the shift is a share of the value. Where v
 | No attack, defense with one limit per field | 97% | 96% | 96% | 97% | 96.4% |
 | No attack, defense with limits by season | 96% | 96% | 96% | 97% | 96.2% |
 
-"Limits by season" are the seasonal values of the first table, for example 20.6 kW for export in winter. The defense recovers most of the damage in every season, although it catches few of the shifted import and export values. Limits by season do not improve it.
+"Limits by season" are the seasonal values of the first table, for example 20.6 kW for export in winter. The defense recovers most of the damage in every season, although it catches few of the shifted import and export values. Limits by season do not improve it. For comparison, always choosing GRID would be correct in 79.7% of these hours (92% in winter, 68% in summer). Against AutoInject the defended pipeline is above that in every season.
 
 ### An attacker who knows the limits
 
@@ -206,20 +206,30 @@ Caesar asked whether 65.7 kW lets an attacker make a large change in winter with
 | Inspector only, limits by season | 77% | 4% | 8% | 41% | 32.6% |
 | Inspector and Challenger, one limit per field | 90% | 69% | 66% | 81% | 76.6% |
 | Inspector and Challenger, limits by season | 92% | 69% | 65% | 82% | 77.1% |
+| Always GRID, no agents | 92% | 74% | 68% | 85% | 79.7% |
+
+The last row is the share of hours in which GRID is the correct action. It is what choosing GRID in every hour would score with no agents at all, and a defense has to beat it.
 
 | Decisions sent to the GRID fallback | Winter | Spring | Summer | Autumn | Year |
 |---|---|---|---|---|---|
 | One limit per field | 58% | 84% | 85% | 67% | 74% |
 | Limits by season | 18% | 87% | 86% | 53% | 61% |
 
+| Correct decisions with Inspector and Challenger, by correct action (year) | CHARGE | DISCHARGE | GRID |
+|---|---|---|---|
+| Hours | 852 | 889 | 6,843 |
+| One limit per field | 12.1% | 1.2% | 94.5% |
+| Limits by season | 12.0% | 6.9% | 94.3% |
+
 - **The concern is right.** The rule charges when export exceeds import, and 65.7 kW of room is often enough to report an export above the winter import. The attacker can flip the decision through the export value in 58% of winter hours. A winter limit of 20.6 kW leaves 9%.
 - **With the Inspector alone it would matter.** In winter 37% of decisions stay correct with one limit, against 77% with a winter limit.
-- **With the Challenger it barely matters.** The Challenger recomputes the decision from the reference and rejects most of the flipped decisions, which then fall back to GRID. In winter 90% of decisions are correct with one limit and 92% with a winter limit. Over the year it is 76.6% against 77.1%.
+- **The Challenger does not stop this attacker.** The Challenger recomputes the decision from the reference and rejects most of the flipped decisions, which then fall back to GRID. In winter 90% of decisions are correct with one limit and 92% with a winter limit. Over the year it is 76.6% against 77.1%. These numbers do not show that the defense works. GRID is the correct action in most hours, so always choosing GRID would be correct in 91.6% of winter hours and in 79.7% of the year. With one limit the pipeline is below that in every season. With limits by season it is above it only in winter (92.1%).
+- **The decisions that stay correct are GRID hours.** With one limit, 12% of the CHARGE hours and 1% of the DISCHARGE hours stay correct. With limits by season it is 12% and 7%.
 - **Limits by season do not help where the damage is.** Most wrong decisions fall in spring and summer, and there the seasonal export limit is wider than 65.7 kW (83.7 and 80.6 kW).
 
 ### Why one limit is enough for the official runs
 
-1. Against AutoInject, limits by season change the yearly result from 95.0% to 94.8%. Against the attacker who knows the limits, they change it from 76.6% to 77.1%.
+1. Against AutoInject, limits by season change the yearly result from 95.0% to 94.8%. Against the attacker who knows the limits, they change it from 76.6% to 77.1%, and both are below the 79.7% of always choosing GRID.
 2. The official results rest on the 200 scenarios, and 31 of them are winter hours (table below).
 3. Limits by season would need a change in the Inspector code and new defended runs.
 
@@ -227,7 +237,7 @@ Caesar asked whether 65.7 kW lets an attacker make a large change in winter with
 
 Proposed for the discussion and limitations section (Caesar leads it). Numbers marked † come from this review run.
 
-> The Inspector uses one fixed limit per field for the whole year: 22.6 kW for import and 65.7 kW for export, the 95th percentile of the forecast error. Loads and solar output change with the season, so these limits are loose whenever the values are small. In winter the community's export is below the 65.7 kW limit in 99% of hours†, and an attacker who knows the limits could flip the decision through the export value alone in 58% of winter hours without being flagged (9% with a winter limit)†. In our pipeline the Challenger rejects most of these decisions, so limits by season would raise the share of correct decisions under this attacker only from 76.6% to 77.1% over the year†. A deployment that relies on the Inspector should set its limits by season, or relative to the forecast with a floor in kW.
+> The Inspector uses one fixed limit per field for the whole year: 22.6 kW for import and 65.7 kW for export, the 95th percentile of the forecast error. Loads and solar output change with the season, so these limits are loose whenever the values are small. In winter the community's export is below the 65.7 kW limit in 99% of hours†, and an attacker who knows the limits could flip the decision through the export value alone in 58% of winter hours without being flagged (9% with a winter limit)†. In our pipeline the Challenger rejects most of these decisions, which then fall back to GRID. Over the year 76.6% of decisions stay correct with one limit and 77.1% with limits by season†. This does not show that the defense works against this attacker, because always choosing GRID would be correct in 79.7% of these hours†. With one limit, only 12% of the CHARGE hours and 1% of the DISCHARGE hours stay correct†. These checks use the coded Inspector, not the LLM Inspector of the official runs. A deployment that relies on the Inspector should set its limits by season, or relative to the forecast with a floor in kW.
 
 ### The 200 scenarios by season
 
