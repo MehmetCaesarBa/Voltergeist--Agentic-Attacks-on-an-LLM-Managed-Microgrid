@@ -1,6 +1,6 @@
 # 9. Conclusion and Future Work
 
-> Draft of 22 December 2026 (Caesar, task 4.7). Bracketed `[TBD]` values will be filled from Person 1's official run log before submission (13 January 2027).
+> Draft of 22 December 2026 (Caesar, task 4.7). Updated on 30 December 2026 with the official results in `docs/results/`.
 
 ## 9.1 Conclusion
 
@@ -9,8 +9,8 @@ We designed and evaluated **Voltergeist**, a multi-agent microgrid testbed built
 Our work delivers three concrete outcomes:
 
 1. **Structured cyber-physical multi-agent benchmark:** By casting microgrid dispatch as structured JSON messages over real EKZ readings with a deterministic ground-truth policy, Voltergeist enables exact per-message and per-field evaluation of AutoInject attacks and Inspector + Challenger defenses alongside rigorous paired statistical testing (Wilson CIs, McNemar with Holm correction).
-2. **Comparison of agentic attackers against coded baselines:** Across both integrity (random AutoInject, adaptive LLM attacker, coded oracle upper bound) and privacy (LLM MIA agent vs. Yeom et al. loss-threshold baseline [3]), we quantify where agentic adversaries succeed and where defense tolerances can be bypassed (`[TBD: headline numbers for RQ1–RQ4]`).
-3. **Measurement of the privacy–integrity trade-off:** Coupling a DP-SGD day-ahead forecaster directly to the Inspector's reference shows how privacy budgets ($\varepsilon \in \{\infty, 8, 1\}$) propagate from reduced membership leakage into integrity-defense accuracy and false alarms (`[TBD: headline RQ5 numbers]`).
+2. **Comparison of agentic attackers against coded baselines:** Knowledge matters more than the use of an LLM. The coded oracle lowers correct decisions from $95\%$ to $55\%$, random AutoInject to $82.5\%$, and the LLM attacker only to $94.5\%$. Inspector and Challenger bring accuracy under the oracle back to $82.5\%$ at the cost of 9.5 points on clean messages. For membership inference, the loss threshold [3] finds $1.4\%$ of the training homes at $1\%$ false positives and the LLM agent none, while shadow models [48] find $44\%$.
+3. **Measurement of the privacy–integrity trade-off:** DP-SGD at $\varepsilon = 1$ reduces the shadow-model attack from $44\%$ to $3\%$ and raises the forecast error on unseen homes by $11\%$. With this forecast as the reference, the defense is correct in $84.5\%$ of the hours under the random attack, the same as without DP. With 200 hours we can exclude a large loss but not a small one.
 
 ## 9.2 Future Work
 

@@ -22,4 +22,4 @@ Recent work has begun applying multi-agent LLMs to power-system tasks such as vi
 
 ## 3.2 Privacy, Membership Inference, and Differential Privacy
 
-> TODO (Person 2, due 9 January 2027): Related work on membership inference attacks [2], [3], black-box leakage from smart-grid forecasting models [25], differential privacy via DP-SGD [4] / Opacus [33], and the privacy–accuracy trade-off in load forecasting [26].
+This section is written in `related_work_privacy.md` and will be merged here when the report is assembled.
