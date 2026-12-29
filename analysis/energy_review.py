@@ -393,6 +393,11 @@ def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple
 
     Each set is tried against AutoInject (random shifts of 10% to 50%) and against the
     attacker who knows the limits (OracleAdaptiveInject), every message attacked.
+
+    Two columns keep the oracle results in proportion. `always_grid_accuracy` is what choosing
+    GRID in every hour would score with no agents at all: GRID is the correct action in most
+    hours and it is also the fallback, so a defense has to beat this number. The
+    `*_oracle_defense_accuracy_<action>` columns split the oracle run by the correct action.
     """
     pool = sim.drop(scenario_index, errors="ignore") if scenario_index is not None else sim
     fields = ("import_kw", "export_kw")
@@ -419,13 +424,15 @@ def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple
     hidden = {name: {f: hidden_flips(pool, seas, thr, f) for f in fields}
               for name, thr in sets.items()}
     gold = pool["correct_action"].to_numpy()
+    oracle_correct = {name: runs[name]["oracle_defense"]["decision"].to_numpy() == gold for name in sets}
 
     def block(mask: np.ndarray) -> dict:
         sc, e, b = pool[mask], err[mask], base[mask]
         hit = P.summarize(sc, attack[mask], b)
         row = {"hours": int(mask.sum()),
                "reference_decision_agrees": float((ref_decision[mask] == sc["correct_action"].to_numpy()).mean()),
-               "attack_accuracy": hit["acc"], "attack_asr": hit["asr"]}
+               "attack_accuracy": hit["acc"], "attack_asr": hit["asr"],
+               "always_grid_accuracy": float((gold[mask] == "GRID").mean())}
         for f in fields:
             row[f"{f}_mean"] = sc[f].mean()
             row[f"{f}_err_p50"] = e[f].quantile(0.5)
@@ -442,6 +449,10 @@ def threshold_check(sim: pd.DataFrame, scenario_index: pd.Index | None) -> tuple
             for run in ("oracle_inspector", "oracle_defense"):
                 row[f"{name}_{run}_accuracy"] = float((runs[name][run]["decision"].to_numpy()[mask] == gold[mask]).mean())
             row[f"{name}_oracle_fallback_rate"] = float(runs[name]["oracle_defense"]["fallback"][mask].mean())
+            for action in R.ACTIONS:
+                hours = mask & (gold == action)
+                row[f"{name}_oracle_defense_accuracy_{action.lower()}"] = (
+                    float(oracle_correct[name][hours].mean()) if hours.any() else np.nan)
             for f in fields:
                 row[f"{name}_{f}_hidden_flip"] = float(hidden[name][f][mask].mean())
             for f in fields:
