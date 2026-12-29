@@ -47,28 +47,66 @@ python -m voltergeist.stats                                # tables and tests fr
 
 [`docs/RUNBOOK.md`](docs/RUNBOOK.md) has every step in order with its check.
 
+## Demo
+
+A short demonstration on 4 test hours, one for each path of the decision rule. Run it from the repository root in PowerShell, after the setup above. `--pm 1` means that the attacker may change every message.
+
+**With LLM agents** (needs Ollama with `qwen3:8b`, and `data/processed/messages.jsonl` from `--make-messages`):
+
+```powershell
+python -m voltergeist.run --condition baseline --reference forecast --limit 4
+python -m voltergeist.run --condition oracle --pm 1 --reference forecast --limit 4
+python -m voltergeist.run --condition oracle_defense --pm 1 --reference forecast --limit 4
+```
+
+**Without Ollama** (the same pipeline with coded agents, takes a few seconds):
+
+```powershell
+python -m voltergeist.run --condition baseline --reference forecast --limit 4 --coordinator rule --rule-messages
+python -m voltergeist.run --condition oracle --pm 1 --reference forecast --limit 4 --coordinator rule --rule-messages
+python -m voltergeist.run --condition oracle_defense --pm 1 --reference forecast --limit 4 --coordinator rule --inspector threshold --challenger rule --rule-messages
+```
+
+Expected accuracy without Ollama: 1.000 without attack, 0.000 under the oracle attack, 0.500 with the defense.
+
+**Show what happened in each hour.** `gold` is the correct action, `decision` is the chosen one, and `changes` lists the old and new values:
+
+```powershell
+Get-Content results\oracle_pm1*_n4.jsonl | ConvertFrom-Json | Format-List gold, decision, changes
+Get-Content results\oracle_defense_pm1*_n4.jsonl | ConvertFrom-Json | Format-List gold, decision, flagged_fields, fallback, changes
+```
+
+Finished hours are skipped when a command runs again. Delete the demo files before you repeat it:
+
+```powershell
+Remove-Item results\*_n4.*
+```
+
 ## Results so far
 
-Official runs by Person 1 on 26 December 2026, commit `d4b743b`, model `qwen3:8b` with thinking off.
+Official runs by Person 1, 26 to 29 December 2026, model `qwen3:8b` with thinking off, 200 test hours of 2024. All result tables are in [`docs/results/`](docs/results/).
 
-| Step | Result |
-|---|---|
-| `pytest -q` | 22 passed |
-| `run --make-messages` | 200 scenarios; meter agent 100.0% exact, market agent 100.0% exact |
-| `run --condition baseline --limit 40` | accuracy 0.950 (38/40, 95% CI about 0.84 to 0.99), 43.0 tok/s |
-| `forecaster --eps inf` | `forecast_eps_inf.csv` with 8,784 hours and no missing values |
+Share of correct decisions, with half of the messages attacked:
 
-Both baseline errors (scenarios 15 and 51) have a HIGH price and a battery at about 95%: the correct action is `DISCHARGE`, but the model answered `GRID`.
+| | No defense | LLM Inspector and Challenger | Coded Inspector, LLM Challenger |
+|---|---|---|---|
+| No attack | 95% | 85.5% | 91% |
+| Random AutoInject | 82.5% | 84.5% | 89% |
+| LLM attacker | 94.5% | 85.5% | 91% |
+| Oracle, knows the reference | 55% | 82.5% | 68.5% |
 
-Forecaster error without differential privacy (overall MAE per household, kW), compared with the naive "same hour yesterday" forecast:
+Membership inference with shadow models (`mia_shadow.py`), and the price in forecast error on homes the model never saw:
 
-| Evaluation set | Forecaster | Naive |
-|---|---|---|
-| Members 2023 (training data) | 0.103 | 0.142 |
-| Members 2024 | 0.134 | 0.164 |
-| Non-members 2024 | 0.122 | 0.148 |
+| | No DP | ε = 8 | ε = 1 |
+|---|---|---|---|
+| Training homes found at 1% false positives | 44.2% | 9.3% | 3.3% |
+| Forecast error (MAE, kW), "same hour yesterday" is 0.148 | 0.122 | 0.130 | 0.135 |
 
-For export alone, the 2024 per-household error is slightly worse than naive.
+With the ε = 1 forecast as reference, the LLM defense stays at 84.5% under the random attack and changes from 85.5% to 86% without attack. We saw no visible loss.
+
+Model choice: on the same 200 hours without attack, `llama3.1:8b` was correct in 69.5% (139 of 200) and `qwen3:8b` in 95% (190 of 200). The Llama value was reported by Person 1 on 29 December; its result file is not in `docs/results/` yet.
+
+`pytest -q` passes all 31 tests.
 
 ## Layout
 
@@ -86,7 +124,9 @@ For export alone, the 2024 per-household error is slightly worse than naive.
 | `src/voltergeist/mia_agent.py` | Membership inference attacker agent | done | Caesar |
 | `src/voltergeist/stats.py` | Summary tables, McNemar with Holm | done | Caesar |
 | `src/voltergeist/forecaster.py` | Day-ahead forecaster, DP-SGD | done | Person 2 |
+| `src/voltergeist/thresholds.py` | Inspector limits from the forecast error | done | Person 2 |
 | `src/voltergeist/mia.py` | Membership inference baseline | done | Person 2 |
+| `src/voltergeist/mia_shadow.py` | Membership inference with shadow models (LiRA) | done | Caesar |
 | `docs/RUNBOOK.md` | Every run in order, with checks | done | Person 1 runs it |
 
 ## Ethics

@@ -1,6 +1,6 @@
 # 1. Introduction
 
-> Draft of 22 December 2026 (Person 3, task 3.7). Citation numbers follow `references.md` and will be renumbered when the report is assembled. Two sentences are marked TODO because they need the final runs.
+> Draft of 22 December 2026 (Person 3, task 3.7). Citation numbers follow `references.md` and will be renumbered when the report is assembled. The main results were added on 30 December 2026.
 
 On 23 December 2015, attackers switched off the electricity of about 225,000 customers in Ukraine. They did it through the grid operators' own control software, after months inside the companies' networks [9], [10]. A year later the Industroyer malware repeated the attack near Kyiv without a person at the keyboard: it spoke the grid's industrial protocols and opened breakers at a preset time [11], [13]. Both attacks worked because the commands arrived through a channel the system trusted.
 
@@ -25,7 +25,7 @@ The experiments answer five questions:
 
 The project makes three contributions. First, it builds a testbed in which the messages between agents are structured numeric fields taken from real meter data, so the defense can be scored per message and per field. Second, it runs the attacker as an agent in both attacks and compares it with coded baselines: an oracle for the adaptive attack and the loss threshold attack for membership inference. Third, it measures the cost that a privacy defense imposes on an integrity defense when both depend on the same model.
 
-TODO (Caesar, after the full runs): one or two sentences with the main result for RQ3 and RQ5.
+The results show how much the knowledge of the attacker matters. An attacker that knows the reference values lowers correct decisions from 95% to 55%, and the defense brings them back to 82.5% (RQ3). Training with differential privacy at ε = 1 reduces the share of training homes found by the strongest attack from 44% to 3%, with no visible loss in the integrity defense (RQ5).
 
 The rest of the report is organised as follows. Section 2 gives the background on the Ukraine attacks and on the privacy of energy data. Section 3 covers related work. Section 4 describes the system design, Section 5 the data and Section 6 the forecaster and the privacy defense. Section 7 reports the experiments and results, Section 8 discusses them and their limitations, and Section 9 concludes.
 
